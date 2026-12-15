@@ -25,10 +25,33 @@ npm test           # engine unit tests (51 assertions, plain node)
 The `dist/` folder is a ready-to-deploy static site (any static host / CDN).
 No server-side code exists or is needed — the game is fully client-side.
 
+## Firebase Analytics
+
+To enable analytics, create a Firebase web app with Google Analytics enabled and
+copy its public web app configuration into `.env.local` (see `.env.example`).
+Analytics initializes when the API key, app ID, and measurement ID are
+configured and the browser supports Firebase Analytics; otherwise the game runs without it.
+Deployments must provide the same `VITE_FIREBASE_*` values at build time.
+
+The app records screen views and funnel milestones: login completion, campaign
+opens/completions/abandonment, and on-chain and normal battle starts/results.
+Event parameters are limited to screen, mode, mission, outcome, turn count,
+star count, and guest/account method; names and wallet addresses are not sent.
+Firebase may also collect its standard session/device identifiers and technical
+metadata. Visitors can turn analytics off or on with the `A` control in the
+top-right; that preference is stored separately from game progress. Collection
+starts enabled unless a visitor has opted out, so use a prior-consent gate
+instead where required by your audience's jurisdiction.
+
+The same events are also sent to Vercel Web Analytics. Enable Web Analytics in
+the Vercel project dashboard and redeploy; Vercel requires no additional client
+configuration. Both providers receive the events while enabled.
+
 ## Architecture
 
 ```
 src/
+  analytics/index.ts # shared Firebase and Vercel Analytics events
   game/            # the engine (pure, seeded, UI-free)
     types.ts       # Piece, Board, BattleState, events
     rng.ts         # mulberry32 seeded generator

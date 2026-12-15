@@ -2,6 +2,7 @@
 // and the result is settled in one transaction. No wallet popups: a session key signs, the gateway pays the fee.
 import { useReducer, useRef, useState } from "react";
 import { Brass, CardFace, Plate, Sheet } from "../components.tsx";
+import { trackEvent } from "../../analytics/index.ts";
 import { useSession } from "../../chain/session.tsx";
 import { GAME_ADDRESS, chainConfig, txLink } from "../../chain/config.ts";
 import { confirmed, ensureSession, openWallet, startedMatchId } from "../../chain/wallet.ts";
@@ -84,6 +85,7 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       gameRef.current = game;
       setLog([]);
       setPhase("play");
+      trackEvent("onchain_match_start");
       setHint("Your move. Tap a card, then a highlighted square.");
     } catch (e) { fail(e); }
   };
@@ -152,6 +154,7 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       await confirmed(tx.transactionHash);
       setResult({ winner: winnerRef.current, tx: tx.transactionHash });
       setPhase("done");
+      trackEvent("onchain_match_end", { victory: winnerRef.current === 1 });
     } catch (e) { fail(e); }
   };
   const conclude = async (winner: 1 | 2) => { winnerRef.current = winner; await settle(); };
@@ -166,6 +169,7 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       await confirmed(tx.transactionHash);
       setResult({ winner: 2, tx: tx.transactionHash });
       setPhase("done");
+      trackEvent("onchain_match_end", { victory: false, reason: "retreat" });
     } catch (e) { fail(e); }
   };
 

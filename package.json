@@ -10,8 +10,13 @@
     "test": "node --experimental-strip-types src/game/engine.test.ts"
   },
   "dependencies": {
+    "@privy-io/react-auth": "^3.53.1",
+    "@vercel/analytics": "^2.0.1",
+    "buffer": "^6.0.3",
+    "firebase": "^13.5.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "starknet": "^8.9.2"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

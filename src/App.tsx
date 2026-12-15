@@ -1,6 +1,7 @@
 // App: the screen spine — Boot → Login → Home → Normal / Challenge (D1).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sound } from "./audio/sound.ts";
+import { isAnalyticsEnabled, setAnalyticsEnabled, trackEvent, trackScreenView } from "./analytics/index.ts";
 import { loadSave, persistSave, freshSave, wipeSave, type SaveData } from "./campaign/save.ts";
 import { availableNodes, nodeById } from "./campaign/graph.ts";
 import { MISSIONS } from "./game/missions.ts";
@@ -17,6 +18,7 @@ import { OnchainBattle } from "./ui/screens/OnchainBattle.tsx";
 import { Debrief, computeStars, type DebriefData } from "./ui/screens/Debrief.tsx";
 import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
 import { useSession } from "./chain/session.tsx";
+import { warmUpServices } from "./chain/config.ts";
 
 type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "onchain";
 
@@ -37,7 +39,21 @@ export function App() {
   const [battleKey, setBattleKey] = useState(0);
   const [isFinalNode, setIsFinalNode] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
+  const [analyticsOn, setAnalyticsOn] = useState(isAnalyticsEnabled);
+  const lastTrackedScreen = useRef<Screen | null>(null);
   useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    if (lastTrackedScreen.current === screen) return;
+    lastTrackedScreen.current = screen;
+    trackScreenView(screen);
+  }, [screen]);
+  // Wake the Render backends now, and again when the tab comes back, so On-chain Match starts fast.
+  useEffect(() => {
+    warmUpServices();
+    const onVisible = () => { if (document.visibilityState === "visible") warmUpServices(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   const update = useCallback((fn: (d: SaveData) => SaveData) => {
     setSave((prev) => {
@@ -59,9 +75,11 @@ export function App() {
   }, []);
 
   const randSeed = () => (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
+  const toggleAnalytics = () => setAnalyticsOn(setAnalyticsEnabled(!analyticsOn));
 
   // ---------- normal mode ----------
   const startNormal = (m: MissionId) => {
+    trackEvent("battle_start", { mode: "normal", mission_id: m });
     setCtx({
       mode: "normal",
       snapshot: [],
@@ -79,6 +97,7 @@ export function App() {
 
   // ---------- challenge campaign ----------
   const startCampaign = () => {
+    trackEvent("campaign_open");
     if (!save.campaign) {
       update((d) => ({
         ...d,
@@ -123,7 +142,10 @@ export function App() {
     }
   };
 
-  const deployFromBriefing = () => setScreen("battle");
+  const deployFromBriefing = () => {
+    if (ctx) trackEvent("battle_start", { mode: "challenge", mission_id: ctx.config.mission });
+    setScreen("battle");
+  };
 
   const supplyPick = (u: UpgradeId) => {
     const avail = availableNodes(save.campaign?.pos ?? null, save.campaign?.done ?? []);
@@ -158,6 +180,13 @@ export function App() {
   // ---------- battle end ----------
   const finishBattle = (out: BattleOutcome, state: BattleState) => {
     const { stars, officersLost } = computeStars(state);
+    trackEvent("battle_end", {
+      mode: ctx?.mode ?? "normal",
+      mission_id: state.mission,
+      victory: out.victory,
+      turns: out.turns,
+      stars,
+    });
     const captured = state.lost.filter((p) => p.side === 0).length;
     const fell = state.lost.filter((p) => p.side === 1).length;
     const victory = out.victory;
@@ -216,6 +245,7 @@ export function App() {
         };
       });
       if (n.final) {
+        trackEvent("campaign_complete");
         setScreen("home");
         setCtx(null);
         return;
@@ -248,24 +278,36 @@ export function App() {
 
   return (
     <>
-      {screen !== "debrief" && (
-        <nav className="topnav" aria-label="Game controls">
-          <button className="brass" title="Sound" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, sfx: !d.settings.sfx } }))}>
-            {save.settings.sfx ? "♪" : "✕♪"}
-          </button>
-          <button className="brass" title="Music" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, music: !d.settings.music } }))}>
-            {save.settings.music ? "♫" : "✕♫"}
-          </button>
-          <button className="brass" title="Switch theme" onClick={() => setTheme((t) => (t === "table" ? "blueprint" : "table"))}>
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M7 1.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg>
-          </button>
-          <button className="brass" title="Main menu" onClick={() => setScreen("home")}>⌂</button>
-        </nav>
-      )}
+      <nav className="topnav" aria-label="Game controls">
+        {screen !== "debrief" && (
+          <>
+            <button className="brass" title="Sound" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, sfx: !d.settings.sfx } }))}>
+              {save.settings.sfx ? "♪" : "✕♪"}
+            </button>
+            <button className="brass" title="Music" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, music: !d.settings.music } }))}>
+              {save.settings.music ? "♫" : "✕♫"}
+            </button>
+            <button className="brass" title="Switch theme" onClick={() => setTheme((t) => (t === "table" ? "blueprint" : "table"))}>
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M7 1.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg>
+            </button>
+            <button className="brass" title="Main menu" onClick={() => setScreen("home")}>⌂</button>
+          </>
+        )}
+        <button
+          className="brass"
+          title={analyticsOn ? "Analytics enabled — click to opt out" : "Analytics disabled — click to opt in"}
+          aria-label={analyticsOn ? "Turn off analytics" : "Turn on analytics"}
+          aria-pressed={analyticsOn}
+          onClick={toggleAnalytics}
+        >
+          {analyticsOn ? "A" : "A×"}
+        </button>
+      </nav>
 
       {screen === "login" && (
         <Login
           onEnter={(guest, name, wallet) => {
+            trackEvent("login_complete", { method: guest ? "guest" : "account" });
             update((d) => ({
               ...d,
               profile: { ...d.profile, guest, name, signedIn: true, wallet },
@@ -307,7 +349,10 @@ export function App() {
           onOpenNode={openNode}
           onSupplyPick={supplyPick}
           onReconChoice={reconChoice}
-          onAbandon={() => setScreen("home")}
+          onAbandon={() => {
+            trackEvent("campaign_abandon");
+            setScreen("home");
+          }}
         />
       )}
 

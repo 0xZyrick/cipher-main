@@ -13,6 +13,20 @@ interface ImportMetaEnv {
   readonly VITE_MATCH_URL?: string;
   /** CipherGame address. Defaults to the Sepolia deployment. */
   readonly VITE_GAME_ADDRESS?: string;
+  /** Public Firebase web app API key; never use a service account key in the browser. */
+  readonly VITE_FIREBASE_API_KEY?: string;
+  /** Firebase web app auth domain. */
+  readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
+  /** Firebase project ID. */
+  readonly VITE_FIREBASE_PROJECT_ID?: string;
+  /** Firebase storage bucket. */
+  readonly VITE_FIREBASE_STORAGE_BUCKET?: string;
+  /** Firebase Cloud Messaging sender ID. */
+  readonly VITE_FIREBASE_MESSAGING_SENDER_ID?: string;
+  /** Firebase web app ID. */
+  readonly VITE_FIREBASE_APP_ID?: string;
+  /** Google Analytics measurement ID for the Firebase web app. */
+  readonly VITE_FIREBASE_MEASUREMENT_ID?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;
