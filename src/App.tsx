@@ -13,10 +13,12 @@ import { NormalSetup } from "./ui/screens/NormalSetup.tsx";
 import { MapScreen } from "./ui/screens/MapScreen.tsx";
 import { Briefing } from "./ui/screens/Briefing.tsx";
 import { Battle } from "./ui/screens/Battle.tsx";
+import { OnchainBattle } from "./ui/screens/OnchainBattle.tsx";
 import { Debrief, computeStars, type DebriefData } from "./ui/screens/Debrief.tsx";
 import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
+import { useSession } from "./chain/session.tsx";
 
-type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief";
+type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "onchain";
 
 interface BattleCtx {
   mode: "normal" | "challenge";
@@ -27,6 +29,7 @@ interface BattleCtx {
 }
 
 export function App() {
+  const session = useSession();
   const [save, setSave] = useState<SaveData>(() => loadSave());
   const [screen, setScreen] = useState<Screen>("boot");
   const [ctx, setCtx] = useState<BattleCtx | null>(null);
@@ -262,10 +265,10 @@ export function App() {
 
       {screen === "login" && (
         <Login
-          onEnter={(guest) => {
+          onEnter={(guest, name, wallet) => {
             update((d) => ({
               ...d,
-              profile: { ...d.profile, guest, name: guest ? "Guest" : "Commander", signedIn: true, wallet: d.profile.wallet ?? ("0xstub" + Math.floor(Math.random() * 1e6).toString(16)) },
+              profile: { ...d.profile, guest, name, signedIn: true, wallet },
             }));
             setScreen("home");
           }}
@@ -275,6 +278,13 @@ export function App() {
       {screen === "home" && (
         <Home
           save={save}
+          address={session.address}
+          onSignOut={() => {
+            void session.logout();
+            setScreen("login");
+          }}
+          onSignIn={() => setScreen("login")}
+          onOnchain={() => setScreen("onchain")}
           onNormal={() => setScreen("normal-setup")}
           onChallenge={startCampaign}
           onReset={() => {
@@ -284,6 +294,8 @@ export function App() {
           }}
         />
       )}
+
+      {screen === "onchain" && <OnchainBattle onExit={() => setScreen("home")} />}
 
       {screen === "normal-setup" && (
         <NormalSetup onPick={startNormal} onBack={() => setScreen("home")} />
