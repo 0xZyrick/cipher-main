@@ -7,7 +7,6 @@ import { PoweredBy } from "../components.tsx";
 import { pingServices } from "../../chain/config.ts";
 
 const MARKS = ["/assets/logo_zyrick.webp", "/assets/logo_wippo.webp"];
-const MIN_MS = 2200; // long enough to register both marks, even when everything is cached
 
 export function Boot({ onDone }: { onDone: () => void }) {
   const [pct, setPct] = useState(0);
@@ -17,7 +16,6 @@ export function Boot({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     let dead = false;
-    const t0 = performance.now();
     const jobs: Promise<unknown>[] = [
       ...MARKS.map((m) => ready(m)),
       pingServices(),
@@ -32,13 +30,11 @@ export function Boot({ onDone }: { onDone: () => void }) {
     let shownPct = 0;
     const tick = () => {
       if (dead) return;
-      // ease toward the real progress; never faster than the minimum show time allows
-      const timeCap = Math.min(1, (performance.now() - t0) / MIN_MS);
-      const goal = Math.min(target.current, timeCap);
-      shownPct += (goal - shownPct) * 0.12 + 0.001;
+      const goal = target.current;
+      shownPct += (goal - shownPct) * 0.18 + (goal > shownPct ? 0.002 : 0);
       shownPct = Math.min(shownPct, goal);
       setPct(Math.round(shownPct * 100));
-      if (target.current >= 1 && timeCap >= 1 && shownPct > 0.995) {
+      if (target.current >= 1 && shownPct > 0.995) {
         setPct(100);
         setLeaving(true);
         setTimeout(() => !dead && onDone(), 550);

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types src/game/engine.test.ts && node --experimental-strip-types src/rating/elo.test.ts"
+    "test": "node --experimental-strip-types src/game/engine.test.ts && node --experimental-strip-types src/rating/elo.test.ts && node --experimental-strip-types src/errors.test.ts"
   },
   "dependencies": {
     "@privy-io/react-auth": "^3.53.1",

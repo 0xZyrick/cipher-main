@@ -11,10 +11,11 @@ import { EXT_BAND, HOME_START, ORDER_COST, TOWER } from "../../game/board.ts";
 import { MISSIONS } from "../../game/missions.ts";
 import { BOARD_W, RANK_NAME } from "../../game/ranks.ts";
 import { sound } from "../../audio/sound.ts";
-import { Brass, CardFace } from "../components.tsx";
+import { Brass, CardFace, LoadingStatus } from "../components.tsx";
 import { BrassCorners, ConfirmModal, Icon, IconBtn, ProfileTag, SettingsModal, portraitFor, type SettingsProps } from "../hud.tsx";
 import { BOTS } from "../../rating/elo.ts";
 import { ready, BOOM_SHEET } from "../preload.ts";
+import { humanError } from "../../errors.ts";
 import type { RankedMatch } from "../../chain/rankedMatch.ts";
 import { boxOf, clearFx, destroy, flip, ghost, nextFrame, scaleTo, scorch, sideCard, slide, smokeAt, verdict, wait, type Box } from "../fx.ts";
 import type { BattleConfig, BattleEvent, BattleState, Board, OrderId, Piece } from "../../game/types.ts";
@@ -211,7 +212,8 @@ export function Battle({ config, onEnd, hud, remote }: {
       try {
         await remote.start(s, setStatus);
       } catch (e) {
-        setHint(e instanceof Error ? e.message : String(e));
+        console.error("Could not start the ranked match", e);
+        setHint(humanError(e));
         return;
       } finally {
         setStarting(false);
@@ -245,7 +247,8 @@ export function Battle({ config, onEnd, hud, remote }: {
       } catch (e) {
         endedRef.current = false;
         s.over = null;
-        setHint(e instanceof Error ? e.message : String(e));
+        console.error("Could not record the forfeit", e);
+        setHint(humanError(e));
         return;
       } finally {
         setBusy(false);
@@ -393,7 +396,8 @@ export function Battle({ config, onEnd, hud, remote }: {
       const tx = await remote!.settle();
       onEnd(battleOutcome(s), s, tx);
     } catch (e) {
-      setSettleError(e instanceof Error ? e.message : String(e));
+      console.error("Could not settle the ranked match", e);
+      setSettleError(humanError(e));
     } finally {
       setStatus("");
     }
@@ -412,7 +416,8 @@ export function Battle({ config, onEnd, hud, remote }: {
         // show the board as the chain game has it, and let the player carry on
         viewRef.current = [...s.board];
         setView(viewRef.current);
-        setHint(e instanceof Error ? e.message : String(e));
+        console.error("Could not complete the move", e);
+        setHint(humanError(e));
         setBusy(false);
         return;
       } finally {
@@ -579,7 +584,7 @@ export function Battle({ config, onEnd, hud, remote }: {
     return (
       <div className="screen wide deploy-screen" id="battle-screen">
         <div className="hud-top"><div />{hudRight}</div>
-        <div className="deploy-stage">
+        <div className="deploy-stage" aria-busy={starting}>
           <div className="board-wrap deploy-wrap">
             <BrassCorners />
             <section id="board" className="deploy-board" aria-label="Your formation">
@@ -599,10 +604,12 @@ export function Battle({ config, onEnd, hud, remote }: {
               })}
             </section>
           </div>
-          {(status0 || hint) && <p className="deploy-prompt" aria-live="polite">{status0 || hint}</p>}
+          {starting
+            ? <LoadingStatus label={status0 || "Preparing your army…"} />
+            : hint && <p className="deploy-prompt" aria-live="polite">{hint}</p>}
           <div className="deploy-actions">
             <Brass kind="alt" onClick={doReshuffle} disabled={starting}>Reshuffle</Brass>
-            <Brass kind="big" onClick={() => void doLock()} disabled={starting}>Deploy</Brass>
+            <Brass kind="big" onClick={() => void doLock()} disabled={starting}>{starting ? "Preparing…" : "Deploy"}</Brass>
           </div>
         </div>
         {modals}

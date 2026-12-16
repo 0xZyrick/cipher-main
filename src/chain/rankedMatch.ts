@@ -9,14 +9,12 @@ import { BOMB, GENERAL, HAZARDS, HQ, MARSHAL, MINER, SCOUT, SPY } from "./engine
 import { OnchainGame, type GameEvent, type Reveal } from "./onchain.ts";
 import type { Session } from "./session.tsx";
 import { confirmed, ensureSession, openWallet, startedMatchId } from "./wallet.ts";
+import { humanError } from "../errors.ts";
 
 const RANK: Record<number, Rank> = { [HQ]: "flag", [SPY]: "spy", [SCOUT]: "scout", [MINER]: "miner", [GENERAL]: "general", [MARSHAL]: "marshal", [BOMB]: "bomb" };
 const CODE: Record<Rank, number> = { flag: HQ, spy: SPY, scout: SCOUT, miner: MINER, general: GENERAL, marshal: MARSHAL, bomb: BOMB };
 
-const friendly = (e: unknown): Error => {
-  const m = e instanceof Error ? e.message : String(e);
-  return new Error(/Failed to fetch|NetworkError|Load failed/i.test(m) ? `${m}. The match server could not be reached. Try again in a minute.` : m);
-};
+const friendly = (e: unknown): Error => new Error(humanError(e), { cause: e });
 
 export class RankedMatch {
   private game: OnchainGame | null = null;
@@ -32,25 +30,24 @@ export class RankedMatch {
     try {
       const id = this.session.identity();
       if (!id) throw new Error("You are signed out. Sign in with Google first.");
-      step("Preparing your wallet…");
+      step("Preparing your account…");
       const wallet = (this.wallet = await openWallet(id));
-      if (!wallet.hasActiveSession()) {
-        step("Registering a session key. This can take a minute…");
-        await ensureSession(wallet);
-      }
+      step("Securing your session…");
+      await ensureSession(wallet);
       const ranks = s.board.slice(32, 48).map((p) => CODE[p!.t]);
       const game = new OnchainGame({ matchUrl: chainConfig().matchUrl, token: this.session.accessToken, address: id.address }, ranks);
-      step("Committing your army…");
+      step("Securing your army…");
       await game.create();
-      step("Starting the match on Starknet…");
+      step("Sending your match to the game network…");
       const tx = await wallet.execute([{ contractAddress: GAME_ADDRESS, entrypoint: "start_match", calldata: game.startCalldata() }]);
+      step("Waiting for the game network to confirm…");
       await game.started(startedMatchId(await confirmed(tx.transactionHash)));
       this.game = game;
       s.hazards = [...HAZARDS]; // the contract's blocked squares
       s.board.forEach((p) => { if (p && p.side === 0) p.unknown = true; });
       trackEvent("onchain_match_start");
       if (this.left) await this.abandon();
-    } catch (e) { throw friendly(e); }
+    } catch (e) { console.error("Could not start the ranked match", e); throw friendly(e); }
   }
 
   /** One of your moves and the enemy's reply, applied to the table state and returned for animation. */
@@ -74,6 +71,7 @@ export class RankedMatch {
       return out;
     } catch (e) {
       this.resync(s);
+      console.error("Could not complete the ranked move", e);
       throw friendly(e);
     }
   }
@@ -126,7 +124,7 @@ export class RankedMatch {
       await confirmed(tx.transactionHash);
       trackEvent("onchain_match_end", { victory: this.winner === 1 });
       return tx.transactionHash;
-    } catch (e) { throw friendly(e); }
+    } catch (e) { console.error("Could not settle the ranked match", e); throw friendly(e); }
   }
 
   /** Forfeit or exit: recorded as a loss. */
@@ -138,6 +136,6 @@ export class RankedMatch {
       await confirmed(tx.transactionHash);
       trackEvent("onchain_match_end", { victory: false, reason: "retreat" });
       return tx.transactionHash;
-    } catch (e) { throw friendly(e); }
+    } catch (e) { console.error("Could not record the forfeit", e); throw friendly(e); }
   }
 }

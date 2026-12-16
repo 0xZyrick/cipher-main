@@ -89,6 +89,8 @@ The interface
 
 React 18 with TypeScript in strict mode. Screens are plain components under src/ui/screens, driven by one small state spine in src/App.tsx. The table look is wood, brass and card art, with no blur or glass effects, and the layout is built for phone and desktop equally. Icons come from Game-icons.net (CC BY 3.0, see CREDITS.md). Saves live in localStorage (src/campaign/save.ts), and settings cover sound, music, theme and analytics.
 
+A same-origin service worker caches game images between visits and refreshes older cached images in the background. The startup screen shows real asset-loading progress and skips the old fixed delay when assets are already cached.
+
 Project layout
 src/
   game/        pure engine: rules, board, AI, missions, seeded RNG, tests

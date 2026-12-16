@@ -1,12 +1,13 @@
 // On-chain match: you arrange 16 cards, the army is committed on Starknet, you play the bot through the match server,
 // and the result is settled in one transaction. No wallet popups: a session key signs, the gateway pays the fee.
 import { useReducer, useRef, useState } from "react";
-import { Brass, CardFace, Plate, Sheet } from "../components.tsx";
+import { Brass, CardFace, LoadingStatus, Plate, Sheet } from "../components.tsx";
 import { trackEvent } from "../../analytics/index.ts";
 import { useSession } from "../../chain/session.tsx";
 import { GAME_ADDRESS, chainConfig, txLink } from "../../chain/config.ts";
 import { confirmed, ensureSession, openWallet, startedMatchId } from "../../chain/wallet.ts";
 import { OnchainGame, randomRanks, type GameEvent } from "../../chain/onchain.ts";
+import { humanError } from "../../errors.ts";
 import { BOMB, GENERAL, HAZARDS, HQ, MARSHAL, MINER, SCOUT, SPY, onBackRow, startTile } from "../../chain/engine.ts";
 import type { EmbeddedWallet } from "../../wallet-sdk/index.ts";
 import type { Piece, Rank } from "../../game/types.ts";
@@ -27,13 +28,6 @@ function describe(events: GameEvent[]): string[] {
   }
   return out;
 }
-
-const friendly = (e: unknown): string => {
-  const m = e instanceof Error ? e.message : String(e);
-  return /Failed to fetch|NetworkError|Load failed/i.test(m)
-    ? `${m}. Check that ports 8790 and 8791 are set to Public in the Codespace, that both servers are running, and that their CORS lists include this page's address.`
-    : m;
-};
 
 export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSettled?: (won: boolean, ref: string) => void }) {
   const session = useSession();
@@ -59,7 +53,11 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
   const legal = phase === "play" && g && !busy ? g.legal() : [];
   const targets = sel !== null ? legal.filter(([f]) => f === sel).map(([, t]) => t) : [];
 
-  const fail = (e: unknown) => { setError(friendly(e)); setPhase("error"); };
+  const fail = (e: unknown) => {
+    console.error("On-chain match action failed", e);
+    setError(humanError(e));
+    setPhase("error");
+  };
 
   // ---------- start: wallet, session, commitment, start_match ----------
   const begin = async () => {
@@ -71,15 +69,14 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
       setStep("Preparing your wallet…");
       const wallet = await openWallet(id);
       walletRef.current = wallet;
-      if (!wallet.hasActiveSession()) {
-        setStep("Registering a session key. One sponsored transaction, this can take a minute…");
-        await ensureSession(wallet);
-      }
+      setStep("Preparing your session key. It may take a minute if it needs updating…");
+      await ensureSession(wallet);
       const game = new OnchainGame({ matchUrl: chainConfig().matchUrl, token: session.accessToken, address: id.address }, ranks);
-      setStep("Committing your army…");
+      setStep("Securing your army…");
       await game.create();
-      setStep("Starting the match on Starknet…");
+      setStep("Sending your match to the game network…");
       const tx = await wallet.execute([{ contractAddress: GAME_ADDRESS, entrypoint: "start_match", calldata: game.startCalldata() }]);
+      setStep("Waiting for the game network to confirm…");
       const id2 = startedMatchId(await confirmed(tx.transactionHash));
       await game.started(id2);
       gameRef.current = game;
@@ -133,7 +130,8 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
       setHint("Your move");
       bump();
     } catch (e) {
-      setHint(friendly(e));
+      console.error("Could not complete the on-chain move", e);
+      setHint(humanError(e));
       bump();
     } finally {
       setBusy(false);
@@ -147,9 +145,9 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
     setPhase("settling");
     setError(null);
     try {
-      setStep("The server is checking the game and signing it…");
+      setStep("Checking the match result…");
       finRef.current ??= await game.finish();
-      setStep("Settling on Starknet…");
+      setStep("Waiting for the game network to record the result…");
       const tx = await wallet.execute([{ contractAddress: GAME_ADDRESS, entrypoint: "settle_match", calldata: finRef.current.calldata }]);
       await confirmed(tx.transactionHash);
       setResult({ winner: winnerRef.current, tx: tx.transactionHash });
@@ -203,7 +201,7 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
             <Brass kind="alt" onClick={onExit}>Back</Brass>
           </div>
         )}
-        {(phase === "starting" || phase === "settling") && <Sheet><p>{step}</p></Sheet>}
+        {(phase === "starting" || phase === "settling") && <Sheet><LoadingStatus label={step || "Working…"}/></Sheet>}
         {phase === "play" && (
           <div className="actions-col">
             <Brass disabled={busy} onClick={() => void retreat()}>{retreating ? "Confirm retreat" : "Retreat"}</Brass>

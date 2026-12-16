@@ -31,6 +31,16 @@ export function Sheet({ children, style, className, id }: { children: ReactNode;
   );
 }
 
+export function LoadingStatus({ label }: { label: string }) {
+  return (
+    <div className="loading-status" role="status" aria-live="polite" aria-busy="true">
+      <span className="loading-spinner" aria-hidden="true" />
+      <span className="loading-label">{label}</span>
+      <span className="loading-track" aria-hidden="true"><i /></span>
+    </div>
+  );
+}
+
 /** One board tile (card). show = the real face is visible. */
 export function CardFace({ p, show, className, dataK, dataDir, onClick, ariaLabel, style }: {
   p: Piece | null;

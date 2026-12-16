@@ -25,6 +25,7 @@ import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
 import { useSession } from "./chain/session.tsx";
 import { txLink, warmUpServices } from "./chain/config.ts";
 import { shortAddress } from "./chain/identity.ts";
+import { humanError } from "./errors.ts";
 
 type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "ranked-setup" | "leaderboard";
 interface InstallPromptEvent extends Event {
@@ -90,7 +91,8 @@ export function App() {
       const choice = await prompt.userChoice;
       setInstallMessage(choice.outcome === "accepted" ? "Cipher is installing." : "Installation was canceled.");
     } catch (error) {
-      setInstallMessage(`Could not open the install prompt: ${error instanceof Error ? error.message : String(error)}`);
+      console.error("Could not open the install prompt", error);
+      setInstallMessage(humanError(error));
     }
   };
   useEffect(() => applyTheme(theme), [theme]);

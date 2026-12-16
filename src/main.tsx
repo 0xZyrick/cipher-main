@@ -32,10 +32,19 @@ document.addEventListener("keydown", (event) => {
 initializeVercelAnalytics();
 void initializeFirebaseAnalytics();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+const renderApp = () => ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <SessionProvider>
       <App />
     </SessionProvider>
   </React.StrictMode>,
 );
+
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/service-worker.js")
+    .then(() => navigator.serviceWorker.ready)
+    .catch((error: unknown) => console.error("Image caching could not be enabled", error))
+    .finally(renderApp);
+} else {
+  renderApp();
+}

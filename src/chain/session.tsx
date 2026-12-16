@@ -8,6 +8,7 @@
 import { PrivyProvider, getAccessToken, useCreateWallet, usePrivy, useSignMessage, useWallets } from "@privy-io/react-auth";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { OWNER_KEY_MESSAGE, deriveIdentity, type StarkIdentity } from "./identity.ts";
+import { humanError } from "../errors.ts";
 
 export type SessionStatus = "off" | "loading" | "signed-out" | "working" | "ready" | "error";
 
@@ -84,7 +85,8 @@ function Derive({ children }: { children: ReactNode }) {
       setStep("Creating your wallet…");
       createWallet().catch((e: unknown) => {
         busy.current = null;
-        setError(`Could not create the wallet: ${e instanceof Error ? e.message : String(e)}. In the Privy dashboard, turn on embedded wallets (Ethereum).`);
+        console.error("Could not create the embedded wallet", e);
+        setError(humanError(e));
       });
       return;
     }
@@ -105,7 +107,8 @@ function Derive({ children }: { children: ReactNode }) {
       setStep("");
     })().catch((e: unknown) => {
       busy.current = null;
-      setError(e instanceof Error ? e.message : String(e));
+      console.error("Could not securely prepare the account", e);
+      setError(humanError(e));
     });
   }, [ready, authenticated, walletsReady, embeddedAddress, createWallet, signMessage]);
 
