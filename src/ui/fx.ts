@@ -39,6 +39,27 @@ export function ghost(box: Box, image: string): HTMLDivElement {
   return g;
 }
 
+/** The big look at a fighting card beside the board: the enemy's on the left, yours on the right. */
+export function sideCard(image: string, name: string, side: "left" | "right", board: Box): HTMLDivElement {
+  let h = Math.max(150, Math.min(250, innerHeight * 0.29));
+  let y = (innerHeight - h) / 2;
+  const roomy = board.x >= h * 0.75 + 30;
+  if (!roomy) {
+    // narrow screens: smaller cards just under the board, so the fight stays in view
+    h = Math.min(120, innerHeight * 0.17);
+    y = Math.min(innerHeight - h - 26, board.y + board.h + 14);
+  }
+  const w = h * 0.75;
+  const gap = roomy ? 18 : 12;
+  const g = ghost({ x: side === "left" ? gap : innerWidth - gap - w, y, w, h }, image);
+  g.classList.add("fx-side");
+  const label = document.createElement("span");
+  label.textContent = name;
+  g.appendChild(label);
+  void g.animate([{ opacity: 0, transform: `translateX(${side === "left" ? -40 : 40}px)` }, { opacity: 1, transform: "translateX(0)" }], { duration: 240, easing: "ease-out" });
+  return g;
+}
+
 /** Slide a card to a new place: it lifts, travels, then settles with a small dust puff. */
 export async function slide(g: HTMLElement, to: Box, o: { ms?: number; lift?: number; settle?: boolean } = {}): Promise<void> {
   const from = { x: parseFloat(g.style.left), y: parseFloat(g.style.top) };
