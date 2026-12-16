@@ -28,7 +28,7 @@ export function warm(srcs: string[]): void {
 export const BOOM_SHEET = "/assets/boom_sheet.webp";
 export const SCENE_ASSETS = [
   "/assets/board_tex.webp",
-  "/assets/logo.webp",
+  "/assets/logo/cipher-emblem.webp",
   "/assets/frame_btn.webp",
   "/assets/card_scout.webp",
   "/assets/card_general.webp",

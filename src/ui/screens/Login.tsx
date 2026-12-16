@@ -35,7 +35,7 @@ export function Login({ onEnter }: { onEnter: (guest: boolean, name: string, wal
   return (
     <TableScene className="login">
       <div className="login-logo">
-        <img className="logo" src="/assets/logo.webp" alt="Cipher: Field Command" draggable={false} />
+        <img className="logo" src="/assets/logo/cipher-emblem.webp" alt="Cipher: Field Command" draggable={false} />
       </div>
       <div className="login-form menu-col">
         <Brass kind="big" onClick={signIn} disabled={busy}>{label}</Brass>

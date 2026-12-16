@@ -12,6 +12,23 @@ import "./styles/command.css";
 import "./styles/final.css";
 import "./styles/hub.css";
 
+document.addEventListener("contextmenu", (event) => event.preventDefault(), true);
+document.addEventListener("dragstart", (event) => {
+  if (event.target instanceof HTMLImageElement) event.preventDefault();
+}, true);
+document.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  const devtoolsShortcut =
+    event.key === "F12" ||
+    (event.ctrlKey && event.shiftKey && ["i", "j", "c"].includes(key)) ||
+    (event.metaKey && event.altKey && ["i", "j", "c"].includes(key));
+  const pageShortcut = (event.ctrlKey || event.metaKey) && ["s", "u"].includes(key);
+  if (devtoolsShortcut || pageShortcut) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}, true);
+
 initializeVercelAnalytics();
 void initializeFirebaseAnalytics();
 

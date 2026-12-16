@@ -42,6 +42,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     <PrivyProvider
       appId={APP_ID}
       config={{
+        appearance: { theme: "dark" },
         loginMethods: ["google"],
         embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } },
       }}
