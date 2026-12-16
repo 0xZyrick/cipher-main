@@ -18,7 +18,8 @@ export async function openWallet(id: StarkIdentity): Promise<EmbeddedWallet> {
 
 /** One sponsored transaction the first time (it also deploys the account). Later visits reuse the stored session. */
 export async function ensureSession(wallet: EmbeddedWallet): Promise<void> {
-  if (wallet.hasActiveSession()) return;
+  const session = wallet.getSession();
+  if (wallet.hasActiveSession() && session && BigInt(session.target) === BigInt(GAME_ADDRESS)) return;
   await wallet.createSession({ target: GAME_ADDRESS, entrypoints: GAME_ENTRYPOINTS, ttlSeconds: SESSION_SECONDS, maxCalls: SESSION_CALLS });
 }
 

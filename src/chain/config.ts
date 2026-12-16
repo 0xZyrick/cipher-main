@@ -5,7 +5,7 @@ const need = (name: string, v: string | undefined): string => {
 };
 
 export const GAME_ADDRESS: string =
-  import.meta.env.VITE_GAME_ADDRESS ?? "0x3d6321b557e965451325f1885b308cf7a72cdeeaaa68ffbf951ba080aa693cf";
+  import.meta.env.VITE_GAME_ADDRESS ?? "0x6687b6dd5bdce0534ca8c2355906e3f0ce979babdceb4149f670472e2a843f3";
 /** Sepolia STRK. Only used by the SDK's getBalance. */
 export const STRK = "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d";
 export const GATEWAY_PROJECT = "zap";
