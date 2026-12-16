@@ -19,14 +19,14 @@ import { ProfilePanel } from "./ui/ProfilePanel.tsx";
 import { IconBtn, SettingsModal, portraitFor } from "./ui/hud.tsx";
 import { useRating } from "./rating/useRating.ts";
 import { matchBot, rankFor, type BotId } from "./rating/elo.ts";
-import { OnchainBattle } from "./ui/screens/OnchainBattle.tsx";
+import { RankedMatch } from "./chain/rankedMatch.ts";
 import { Debrief, computeStars, type DebriefData } from "./ui/screens/Debrief.tsx";
 import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
 import { useSession } from "./chain/session.tsx";
-import { warmUpServices } from "./chain/config.ts";
+import { txLink, warmUpServices } from "./chain/config.ts";
 import { shortAddress } from "./chain/identity.ts";
 
-type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "onchain" | "leaderboard";
+type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "ranked-setup" | "leaderboard";
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
@@ -37,6 +37,7 @@ interface BattleCtx {
   bot?: { id: BotId; name: string; rating: number };
   config: BattleConfig;
   node?: string;
+  remote?: RankedMatch;
   snapshot: RosterUnit[];
   tutorial?: boolean;
 }
@@ -154,6 +155,7 @@ export function App() {
     setCtx({
       mode: "ranked",
       bot,
+      remote: new RankedMatch(session),
       snapshot: [],
       config: { mission: "coastline", profile: bot.id, upgrades: [], roster: [], seed: randSeed() },
     });
@@ -161,9 +163,9 @@ export function App() {
     setScreen("battle");
   };
   /** Record a finished ranked match and show the result on the debrief. */
-  const settleRanked = (victory: boolean, bot: { id: string; name: string; rating: number }, seed: number) => {
+  const settleRanked = (victory: boolean, bot: { id: string; name: string; rating: number }, ref: string) => {
     const before = rating.player?.rating ?? 1000;
-    void rating.settle(bot, victory ? "win" : "loss", `${seed.toString(36)}-${Date.now().toString(36)}`).then((out) => {
+    void rating.settle(bot, victory ? "win" : "loss", ref).then((out) => {
       if (!out) return;
       setDebrief((d) => d && ({
         ...d,
@@ -255,7 +257,7 @@ export function App() {
   };
 
   // ---------- battle end ----------
-  const finishBattle = (out: BattleOutcome, state: BattleState) => {
+  const finishBattle = (out: BattleOutcome, state: BattleState, txHash?: string) => {
     const { stars, officersLost } = computeStars(state);
     trackEvent("battle_end", {
       mode: ctx?.mode ?? "normal",
@@ -268,7 +270,7 @@ export function App() {
     const fell = state.lost.filter((p) => p.side === 1).length;
     const victory = out.victory;
     setIsFinalNode(!!ctx?.node && nodeById(ctx.node).final === true && victory);
-    if (ctx?.mode === "ranked" && ctx.bot) settleRanked(victory, ctx.bot, ctx.config.seed);
+    if (ctx?.mode === "ranked" && ctx.bot) settleRanked(victory, ctx.bot, txHash ?? `${ctx.config.seed.toString(36)}-${Date.now().toString(36)}`);
     setDebrief({
       victory,
       turns: out.turns,
@@ -278,6 +280,7 @@ export function App() {
       captured,
       fell,
       reason: out.reason,
+      txUrl: txHash ? txLink(txHash) : undefined,
     });
     update((d) => ({
       ...d,
@@ -381,7 +384,7 @@ export function App() {
 
   return (
     <>
-      {(screen === "normal-setup" || screen === "map" || screen === "briefing" || screen === "onchain") && (
+      {(screen === "normal-setup" || screen === "map" || screen === "briefing" || screen === "ranked-setup") && (
         <nav className="topnav" aria-label="Game controls">
           <IconBtn label="Settings" icon="gear" onClick={() => setSettingsOpen(true)} />
         </nav>
@@ -411,7 +414,7 @@ export function App() {
           portrait={portraitFor(myName, "")}
           address={session.address}
           rating={rating.player?.rating ?? null}
-          onRanked={() => setScreen("onchain")}
+          onRanked={() => setScreen("ranked-setup")}
           onProfile={() => setProfileOpen(true)}
           onSettings={() => setSettingsOpen(true)}
           onInstall={() => void addToHomeScreen()}
@@ -441,15 +444,12 @@ export function App() {
         />
       )}
 
-      {screen === "onchain" && (
-        <OnchainBattle
-          onExit={() => setScreen("home")}
-          onSettled={(won, ref) => { const bot = matchBot(rating.player?.rating ?? 1000); void rating.settle(bot, won ? "win" : "loss", ref); }}
-        />
-      )}
-
       {screen === "normal-setup" && (
         <NormalSetup onPick={startNormal} onBack={() => setScreen("home")} />
+      )}
+
+      {screen === "ranked-setup" && (
+        <NormalSetup only="coastline" onPick={startRanked} onBack={() => setScreen("home")} />
       )}
 
       {screen === "map" && save.campaign && (
@@ -483,6 +483,7 @@ export function App() {
           config={ctx.config}
           tutorial={ctx.tutorial}
           hud={battleHud}
+          remote={ctx.remote}
           onEnd={finishBattle}
         />
       )}
