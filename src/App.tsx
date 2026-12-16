@@ -27,6 +27,10 @@ import { warmUpServices } from "./chain/config.ts";
 import { shortAddress } from "./chain/identity.ts";
 
 type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "onchain" | "leaderboard";
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
 
 interface BattleCtx {
   mode: "normal" | "challenge" | "ranked";
@@ -49,9 +53,45 @@ export function App() {
   const [analyticsOn, setAnalyticsOn] = useState(isAnalyticsEnabled);
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installMessage, setInstallMessage] = useState<string | null>(null);
+  const [installed, setInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches);
   const myName = (save.profile.name && save.profile.name !== "Guest" ? save.profile.name : session.email?.split("@")[0] ?? "Player").split(/\s+/)[0]!.slice(0, 10);
   const rating = useRating(session.address, myName);
   const lastTrackedScreen = useRef<Screen | null>(null);
+  useEffect(() => {
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setInstallPrompt(null);
+      setInstallMessage("Cipher was added to your home screen.");
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+  const addToHomeScreen = async () => {
+    if (installed) return;
+    if (!installPrompt) {
+      setInstallMessage("Use your browser’s Share or menu button, then choose Add to Home Screen or Install app.");
+      return;
+    }
+    const prompt = installPrompt;
+    setInstallPrompt(null);
+    try {
+      await prompt.prompt();
+      const choice = await prompt.userChoice;
+      setInstallMessage(choice.outcome === "accepted" ? "Cipher is installing." : "Installation was canceled.");
+    } catch (error) {
+      setInstallMessage(`Could not open the install prompt: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => {
     if (lastTrackedScreen.current === screen) return;
@@ -349,6 +389,9 @@ export function App() {
 
       {screen === "login" && (
         <Login
+          onInstall={() => void addToHomeScreen()}
+          installMessage={installMessage}
+          installed={installed}
           onEnter={(guest, name, wallet) => {
             trackEvent("login_complete", { method: guest ? "guest" : "account" });
             update((d) => ({
@@ -371,6 +414,9 @@ export function App() {
           onRanked={() => setScreen("onchain")}
           onProfile={() => setProfileOpen(true)}
           onSettings={() => setSettingsOpen(true)}
+          onInstall={() => void addToHomeScreen()}
+          installMessage={installMessage}
+          installed={installed}
           onSignIn={() => setScreen("login")}
           onNormal={() => setScreen("normal-setup")}
           onChallenge={startCampaign}

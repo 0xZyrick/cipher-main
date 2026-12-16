@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { Brass, TableScene } from "../components.tsx";
 import { useSession } from "../../chain/session.tsx";
 
-export function Login({ onEnter }: { onEnter: (guest: boolean, name: string, wallet: string | null) => void }) {
+export function Login({ onEnter, onInstall, installMessage, installed }: {
+  onEnter: (guest: boolean, name: string, wallet: string | null) => void;
+  onInstall: () => void;
+  installMessage: string | null;
+  installed: boolean;
+}) {
   const s = useSession();
   const [toast, setToast] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -47,6 +52,8 @@ export function Login({ onEnter }: { onEnter: (guest: boolean, name: string, wal
         )}
         {notice && <div className="menu-note">{notice}</div>}
         <Brass kind="big" onClick={() => onEnter(true, "Guest", null)} disabled={s.status === "working" || s.status === "ready"}>Play as Guest</Brass>
+        <Brass kind="alt" onClick={onInstall} disabled={installed}>{installed ? "Already installed" : "Add to Home Screen"}</Brass>
+        {installMessage && <div className="menu-note" role="status">{installMessage}</div>}
       </div>
       {toast && <div className="wallet-toast">{toast}</div>}
     </TableScene>

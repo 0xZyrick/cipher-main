@@ -18,7 +18,7 @@ function Mode({ icon, title, muted, normal, ranked }: { icon: GiName; title: str
   );
 }
 
-export function Home({ name, portrait, address, rating, onSignIn, onNormal, onRanked, onChallenge, onLeaderboard, onProfile, onSettings }: {
+export function Home({ name, portrait, address, rating, onSignIn, onNormal, onRanked, onChallenge, onLeaderboard, onProfile, onSettings, onInstall, installMessage, installed }: {
   name: string;
   portrait: string;
   address: string | null;
@@ -30,6 +30,9 @@ export function Home({ name, portrait, address, rating, onSignIn, onNormal, onRa
   onLeaderboard: () => void;
   onProfile: () => void;
   onSettings: () => void;
+  onInstall: () => void;
+  installMessage: string | null;
+  installed: boolean;
 }) {
   const none = () => {};
   return (
@@ -48,6 +51,8 @@ export function Home({ name, portrait, address, rating, onSignIn, onNormal, onRa
           <Brass kind="alt" onClick={onChallenge}><GameIcon name="map" size={26} />Campaign</Brass>
           <Brass kind="alt" onClick={onLeaderboard}><GameIcon name="podium" size={26} />Leaderboard</Brass>
         </div>
+        <Brass kind="alt" onClick={onInstall} disabled={installed}>{installed ? "Already installed" : "Add to Home Screen"}</Brass>
+        {installMessage && <p className="menu-note" role="status">{installMessage}</p>}
       </div>
     </TableScene>
   );
