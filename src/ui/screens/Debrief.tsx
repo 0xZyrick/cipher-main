@@ -1,6 +1,7 @@
 // Debrief: the victory newspaper and the defeat dossier, shared by both modes (D7).
 // Stars: primary objective, "No Officers Lost" (D: officers survived), "Under 15 Turns" (D4).
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { ready } from "../preload.ts";
 import { battleOutcome } from "../../game/engine.ts";
 import { sound } from "../../audio/sound.ts";
 import type { BattleState } from "../../game/types.ts";
@@ -16,6 +17,8 @@ export interface DebriefData {
   fell: number;
   reason: string;
   /** Ranked only: filled in once the rating is settled. */
+  /** Ranked only: link to the Starknet transaction that recorded the result. */
+  txUrl?: string;
   rating?: { before: number; after: number; delta: number; opponent: string; promoted: string | null };
 }
 
@@ -42,16 +45,28 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
     : "DEFEAT";
   const sub = `${data.turns} turns · ${data.captured} taken · ${data.fell} lost`;
 
+  // the paper is only dropped once its art is fully decoded
+  const art = `/assets/paper_${data.victory ? "victory" : "defeat"}.webp`;
+  const [artReady, setArtReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void ready(art).then(() => live && setArtReady(true));
+    return () => { live = false; };
+  }, [art]);
+
   // the paper lands, the headline is stamped, then each earned medal is stamped in turn
   useEffect(() => {
+    if (!artReady) return;
     const times = [560, 900, ...Array.from({ length: stars }, (_, i) => 1150 + i * 220)];
     const ids = times.map((t) => window.setTimeout(() => sound.play("stamp"), t));
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [stars]);
+  }, [stars, artReady]);
 
   return (
     <div id="debrief-screen">
-      <div className={`paper-debrief ${data.victory ? "victory" : "defeat"}`}>
+      <div className="scene-wood" aria-hidden="true" />
+      <div className="scene-vignette" aria-hidden="true" />
+      {artReady && <div className={`paper-debrief ${data.victory ? "victory" : "defeat"}`}>
         <div className="copy">
           <div className={`headline ${data.victory ? "win" : ""}`}>{headline}</div>
           <div className="stat-lines">{sub}</div>
@@ -81,7 +96,8 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
             <img key={i} className={i < stars ? "star" : "star off"} style={{ animationDelay: `${1.15 + i * 0.22}s` }} src="/assets/star_gold.webp" alt={i < stars ? "star earned" : "no star"} />
           ))}
         </div>
-      </div>
+      </div>}
+      {data.txUrl && <a className="tx-link" href={data.txUrl} target="_blank" rel="noreferrer">View on Starknet</a>}
       <div className="debrief-actions">
         {data.victory ? (
           <Brass kind="big" onClick={onContinue}>{isFinal ? "New campaign" : mode === "challenge" ? "Continue" : mode === "ranked" ? "Next ranked match" : "Play again"}</Brass>
