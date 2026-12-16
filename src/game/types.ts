@@ -13,6 +13,7 @@ export interface Piece {
   k: number; // chevrons (veterancy)
   seen: boolean; // revealed to both sides by a clash
   moved: boolean;
+  unknown?: boolean; // on-chain match: an enemy card whose rank has not been revealed to us
   vip?: boolean; // extraction VIP (your General)
   depot?: boolean; // sabotage target: an enemy Scout guarding a depot, which never moves
 }
