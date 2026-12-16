@@ -6,6 +6,11 @@ import { initializeFirebaseAnalytics, initializeVercelAnalytics } from "./analyt
 import { SessionProvider } from "./chain/session.tsx";
 import "./styles/global.css";
 import "./styles/refresh.css";
+import "./styles/scene.css";
+import "./styles/table.css";
+import "./styles/command.css";
+import "./styles/final.css";
+import "./styles/hub.css";
 
 initializeVercelAnalytics();
 void initializeFirebaseAnalytics();

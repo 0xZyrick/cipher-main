@@ -78,6 +78,8 @@ export function MapScreen({ campaign, onOpenNode, onSupplyPick, onReconChoice, o
 
   return (
     <div className="screen wide" id="map-screen" style={{ display: "block" }}>
+      <div className="scene-wood" aria-hidden="true" />
+      <div className="scene-vignette" aria-hidden="true" />
       <h1>War theatre</h1>
       <div className="sub">
         {campaign.roster.filter((u) => u.k > 0).length
@@ -105,7 +107,7 @@ export function MapScreen({ campaign, onOpenNode, onSupplyPick, onReconChoice, o
                   <span className="stars" aria-label={`${stars} of 3 stars`}>
                     {[0, 1, 2].map((i) =>
                       done && i < stars && n.type === "fight"
-                        ? <img key={i} src="/assets/medal_gold.webp" alt="" />
+                        ? <img key={i} src="/assets/star_gold.webp" alt="" />
                         : <span key={i} className="empty" />,
                     )}
                   </span>

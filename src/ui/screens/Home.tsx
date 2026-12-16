@@ -1,46 +1,54 @@
-// Home: split screen on desktop (a fanned hand of cards that follows the pointer, menu on the right).
-// Sound toggles live in the small top bar only.
-import { Brass, CardFan } from "../components.tsx";
-import type { SaveData } from "../../campaign/save.ts";
-import { shortAddress } from "../../chain/identity.ts";
+// Home: one centred hub. A fan of cards on top, the two play modes (Single Player live, Multiplayer muted), then the extras.
+// Top left: your profile with the portrait from the match table. Top right: settings.
+import { Brass, CardFan, TableScene } from "../components.tsx";
+import { GameIcon, IconBtn, ProfileCard } from "../hud.tsx";
+import type { GiName } from "../gi.ts";
 
-export function Home({ save, address, onSignOut, onSignIn, onOnchain, onNormal, onChallenge, onReset }: {
-  save: SaveData;
-  address: string | null;
-  onSignOut: () => void;
-  onSignIn: () => void;
-  onOnchain: () => void;
-  onNormal: () => void;
-  onChallenge: () => void;
-  onReset: () => void;
-}) {
-  const c = save.campaign;
-  const cleared = c ? c.done.filter((id) => id !== "c" && id !== "e").length : 0;
+function Mode({ icon, title, muted, normal, ranked }: { icon: GiName; title: string; muted?: boolean; normal: () => void; ranked: () => void }) {
   return (
-    <div className="screen split home">
-      <section className="split-art">
+    <section className={`mode${muted ? " muted" : ""}`} aria-label={title} aria-disabled={muted}>
+      <GameIcon name={icon} size={64} className="mode-ico" />
+      <h2>{title}</h2>
+      <div className="mode-btns">
+        <Brass kind="alt" onClick={normal} disabled={muted}><GameIcon name="swords" size={22} />Normal</Brass>
+        <Brass kind="alt" onClick={ranked} disabled={muted}><GameIcon name="laurels" size={22} />Ranked</Brass>
+      </div>
+      {muted && <span className="mode-soon">Soon</span>}
+    </section>
+  );
+}
+
+export function Home({ name, portrait, address, rating, onSignIn, onNormal, onRanked, onChallenge, onLeaderboard, onProfile, onSettings }: {
+  name: string;
+  portrait: string;
+  address: string | null;
+  rating: number | null;
+  onSignIn: () => void;
+  onNormal: () => void;
+  onRanked: () => void;
+  onChallenge: () => void;
+  onLeaderboard: () => void;
+  onProfile: () => void;
+  onSettings: () => void;
+}) {
+  const none = () => {};
+  return (
+    <TableScene className="home">
+      <header className="home-top">
+        <ProfileCard name={name} portrait={portrait} rating={address ? rating : null} onClick={address ? onProfile : onSignIn} />
+        <IconBtn label="Settings" icon="gear" onClick={onSettings} />
+      </header>
+      <div className="hub">
         <CardFan />
-      </section>
-      <section className="split-form">
-        <div className="menu-col">
-          <h2 className="form-title">Cipher</h2>
-          <Brass kind="big" onClick={onNormal}>Normal Game</Brass>
-          {address && <Brass kind="big" onClick={onOnchain}>On-chain Match</Brass>}
-          <Brass kind="big" onClick={onChallenge}>
-            {c && c.done.length > 0 ? "Challenge: Continue" : "Challenge Campaign"}
-          </Brass>
-          {c && c.done.length > 0 && (
-            <div className="menu-note">
-              Sectors {cleared}/5 · Upgrades {c.ups.length}/3 · Record {save.stats.battlesWon}W-{save.stats.battlesLost}L
-            </div>
-          )}
-          <div className="menu-note">{address ? `Account ${shortAddress(address)}` : "Guest: offline practice"}</div>
-          {address
-            ? <button className="text-btn" onClick={onSignOut}>Sign out</button>
-            : <button className="text-btn" onClick={onSignIn}>Sign in with Google</button>}
-          <button className="text-btn" onClick={onReset}>Reset progress</button>
+        <div className="modes">
+          <Mode icon="helmet" title="Single Player" normal={onNormal} ranked={() => (address ? onRanked() : onSignIn())} />
+          <Mode icon="friends" title="Multiplayer" muted normal={none} ranked={none} />
         </div>
-      </section>
-    </div>
+        <div className="hub-row">
+          <Brass kind="alt" onClick={onChallenge}><GameIcon name="map" size={26} />Campaign</Brass>
+          <Brass kind="alt" onClick={onLeaderboard}><GameIcon name="podium" size={26} />Leaderboard</Brass>
+        </div>
+      </div>
+    </TableScene>
   );
 }

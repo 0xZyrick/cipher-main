@@ -10,6 +10,9 @@ const SFX = {
 } as const;
 export type SfxName = keyof typeof SFX | "stamp";
 
+/** Background music: ultra low, a bed under the sound effects. */
+const MUSIC_VOLUME = 0.03;
+
 const VOLUME: Partial<Record<SfxName, number>> = { boomlow: 1, explosion: 0.85, attack: 0.8 };
 
 class SoundManager {
@@ -35,7 +38,7 @@ class SoundManager {
     this.musicStarted = true;
     this.music = new Audio("/assets/sfx_music.mp3");
     this.music.loop = true;
-    this.music.volume = 0.4;
+    this.music.volume = MUSIC_VOLUME;
     this.music.play().catch(() => {});
   }
   play(name: SfxName) {

@@ -1,0 +1,49 @@
+/* Scene layer: boot marks, full-bleed table scene (login/home), on-card explosion. Loaded last. */
+
+/* ---------- table scene ---------- */
+.screen.scene { position: relative; min-height: 100dvh; overflow: hidden; padding: 0; display: block; background: #0a0604; }
+.scene-wood {
+  position: absolute; inset: 0;
+  background: url("/assets/table_wood.webp") center / 900px auto repeat;
+  filter: brightness(0.42) saturate(0.85) contrast(1.1);
+}
+.scene-light {
+  position: absolute; inset: 0; mix-blend-mode: soft-light;
+  background: radial-gradient(ellipse 60% 55% at 50% 42%, #ffcf8c, transparent 70%);
+}
+.scene-vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 85% 80% at 50% 45%, transparent 38%, #000000d9 100%);
+}
+.scene-body {
+  position: relative; z-index: 5; min-height: 100dvh; padding: clamp(56px, 8vh, 72px) 20px 28px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center;
+}
+.scene .logo { width: min(52vw, 280px, 30vh); }
+
+.prop { position: absolute; z-index: 2; pointer-events: none; user-select: none; filter: drop-shadow(10px 16px 14px #000c); }
+.prop-lantern { left: 3vw; bottom: 3vh; width: clamp(70px, 9vw, 150px); transform: rotate(-4deg); }
+.prop-map { left: 2vw; top: 4vh; width: clamp(110px, 16vw, 260px); transform: rotate(-9deg); }
+.prop-tags { right: 4vw; bottom: 5vh; width: clamp(110px, 15vw, 240px); transform: rotate(12deg); }
+.prop-helmet { right: 3vw; top: 9vh; width: clamp(90px, 13vw, 210px); transform: rotate(14deg); }
+.scene.home .prop-map, .scene.home .prop-helmet { opacity: 0.95; }
+@media (max-width: 700px) {
+  .prop-helmet { top: auto; bottom: 1vh; right: 30vw; width: 24vw; }
+  .prop-map { width: 28vw; left: -4vw; top: 6vh; opacity: 0.75; }
+  .prop-lantern { left: 1vw; width: 16vw; bottom: 1vh; }
+  .prop-tags { right: -3vw; width: 30vw; bottom: 3vh; opacity: 0.85; }
+}
+
+.home-fan { position: relative; width: min(92vw, 640px); height: clamp(150px, 30vh, 270px); flex: none; }
+.home-fan .fan i { --w: min(13vw, 118px, 18vh); }
+.scene .menu-col { position: relative; z-index: 5; width: min(100%, 420px); }
+.scene .tagline { text-shadow: 0 2px 6px #000; color: #d8c8a0; }
+.scene .menu-note { color: #b9a982; text-shadow: 0 1px 3px #000; }
+.scene .form-title { text-shadow: 0 3px 8px #000; }
+
+/* debrief challenge tasks, one line each, earned ones in gold */
+.paper-debrief .tasks { list-style: none; padding: 0; display: grid; gap: 2px; justify-items: center; font: 400 12px var(--type); color: #6b5230; }
+.paper-debrief .tasks li.ok { color: #8a5a00; font-weight: 700; }
+
+/* long button labels wrap instead of running off a phone screen */
+.scene .brass { white-space: normal; max-width: 92vw; line-height: 1.15; }

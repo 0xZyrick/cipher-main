@@ -31,3 +31,15 @@ export const warmUpServices = (): void => {
     fetch(u.replace(/\/+$/, "") + "/", { mode: "no-cors", cache: "no-store" }).catch(() => {});
   }
 };
+
+/** Same wake-up ping, but awaitable (with a time limit) so the boot bar can wait on it. */
+export const pingServices = (limitMs = 3500): Promise<void> => {
+  const urls = [import.meta.env.VITE_MATCH_URL, import.meta.env.VITE_GATEWAY_URL].filter(Boolean) as string[];
+  if (!urls.length) return Promise.resolve();
+  const one = (u: string) =>
+    Promise.race([
+      fetch(u.replace(/\/+$/, "") + "/", { mode: "no-cors", cache: "no-store" }).then(() => undefined, () => undefined),
+      new Promise<void>((r) => setTimeout(r, limitMs)),
+    ]);
+  return Promise.all(urls.map(one)).then(() => undefined);
+};

@@ -4,9 +4,11 @@ import type { BattleState } from "./types.ts";
 
 export const BOARD_H = 6;
 
-export const HAZARDS0 = [16, 23, 24, 31]; // blocked tiles: both ends of the two middle rows
+// Two 1x1 lakes: column C row 3 (tile 18) and column F row 4 (tile 29). A 180-degree mirror pair either side of the centre.
+export const LAKES = [18, 29];
+export const HAZARDS0 = LAKES; // blocked tiles
 export const TOWER = [19, 20, 27, 28]; // King of the Hill: the 2x2 centre
-export const EXT_BAND = [17, 18, 19, 20, 21, 22]; // extraction line
+export const EXT_BAND = [17, 19, 20, 21, 22]; // extraction line (tile 18 is a lake)
 export const HOME_START = 32; // your deploy zone is tiles 32-47
 export const HOME_BACK = 40; // your back row is tiles 40-47
 export const KOH_TARGET = 5;

@@ -15,6 +15,8 @@ export interface DebriefData {
   captured: number;
   fell: number;
   reason: string;
+  /** Ranked only: filled in once the rating is settled. */
+  rating?: { before: number; after: number; delta: number; opponent: string; promoted: string | null };
 }
 
 export function computeStars(state: BattleState): { stars: number; officersLost: boolean } {
@@ -25,9 +27,10 @@ export function computeStars(state: BattleState): { stars: number; officersLost:
   return { stars, officersLost: out.officersLost };
 }
 
-export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat }: {
+export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat, guest }: {
+  guest?: boolean;
   data: DebriefData;
-  mode: "normal" | "challenge";
+  mode: "normal" | "challenge" | "ranked";
   isFinal?: boolean;
   onContinue: () => void;
   onRedeploy: () => void;
@@ -35,11 +38,9 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
 }) {
   const stars = data.victory ? data.stars : 0;
   const headline = data.victory
-    ? isFinal ? "THE CAMPAIGN IS WON" : "VICTORY IN THE FIELD"
-    : "DISPATCH: FORCE OVERRUN";
-  const sub = data.victory
-    ? `Objective secured in ${data.turns} turns. ${data.captured} enemy cards taken, ${data.fell} of ours fell.`
-    : `The line broke after ${data.turns} turns. ${data.fell} of our cards fell, ${data.captured} enemy taken. ${data.reason}.`;
+    ? isFinal ? "CAMPAIGN WON" : "VICTORY"
+    : "DEFEAT";
+  const sub = `${data.turns} turns · ${data.captured} taken · ${data.fell} lost`;
 
   // the paper lands, the headline is stamped, then each earned medal is stamped in turn
   useEffect(() => {
@@ -54,23 +55,40 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
         <div className="copy">
           <div className={`headline ${data.victory ? "win" : ""}`}>{headline}</div>
           <div className="stat-lines">{sub}</div>
-          {!data.victory && (
+          {mode === "ranked" && (
+            <div className={`rating-line${data.rating ? (data.rating.delta >= 0 ? " up" : " down") : ""}`}>
+              {data.rating
+                ? <>Rating {data.rating.before.toLocaleString("en-US")} → <b>{data.rating.after.toLocaleString("en-US")}</b> ({data.rating.delta >= 0 ? "+" : ""}{data.rating.delta}) vs {data.rating.opponent}</>
+                : "Recording rating…"}
+              {data.rating?.promoted && <div className="promo">★ Promoted to {data.rating.promoted} ★</div>}
+            </div>
+          )}
+          <ul className="tasks" aria-label="Challenge tasks">
+            {[
+              ["Objective secured", data.victory],
+              ["No officers lost", data.victory && !data.officersLost],
+              ["Under 15 turns", data.victory && data.turns < 15],
+            ].map(([label, ok]) => (
+              <li key={label as string} className={ok ? "ok" : ""}>{ok ? "★" : "☆"} {label as string}</li>
+            ))}
+          </ul>
+          {!data.victory && mode === "challenge" && (
             <div className="intel"><b>Intel:</b> {data.intelNote}</div>
           )}
         </div>
         <div className="star-row" aria-label={`${stars} of 3 stars`}>
           {[0, 1, 2].map((i) => (
-            <img key={i} className={i < stars ? "star" : "star off"} style={{ animationDelay: `${1.15 + i * 0.22}s` }} src="/assets/medal_gold.webp" alt={i < stars ? "star earned" : "no star"} />
+            <img key={i} className={i < stars ? "star" : "star off"} style={{ animationDelay: `${1.15 + i * 0.22}s` }} src="/assets/star_gold.webp" alt={i < stars ? "star earned" : "no star"} />
           ))}
         </div>
       </div>
       <div className="debrief-actions">
         {data.victory ? (
-          <Brass kind="big" onClick={onContinue}>{isFinal ? "New campaign" : mode === "normal" ? "Play again" : "Continue"}</Brass>
+          <Brass kind="big" onClick={onContinue}>{isFinal ? "New campaign" : mode === "challenge" ? "Continue" : mode === "ranked" ? "Next ranked match" : "Play again"}</Brass>
         ) : (
           <>
-            <Brass kind="big" onClick={onRedeploy}>Re-Deploy Forces</Brass>
-            <Brass onClick={onRetreat}>{mode === "normal" ? "Back to Home" : "Retreat to Map"}</Brass>
+            <Brass kind="big" onClick={onRedeploy}>{mode === "ranked" ? "Rematch" : "Re-Deploy Forces"}</Brass>
+            <Brass onClick={onRetreat}>{mode === "challenge" ? "Retreat to Map" : guest ? "Exit" : "Home"}</Brass>
           </>
         )}
       </div>

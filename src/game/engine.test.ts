@@ -68,30 +68,30 @@ check("General striking the Spy wins", resolveClash(mk("general", 1), mk("spy", 
 // ---------- movement ----------
 {
   const s = scenario(empty());
-  s.board[34] = mk("scout", 1);
-  const mv = legalMoves(s, 34);
-  check("Scout slides the whole column", mv.includes(2) && mv.includes(42));
+  s.board[35] = mk("scout", 1);
+  const mv = legalMoves(s, 35);
+  check("Scout slides the whole column", mv.includes(3) && mv.includes(43));
   check("Scout slides the row without wrapping", mv.includes(32) && mv.includes(39) && !mv.includes(31) && !mv.includes(40));
-  s.board[34]!.k = 2;
-  const diag = legalMoves(s, 34);
-  check("Scout with 2 chevrons gains diagonals", diag.includes(25) && diag.includes(27) && diag.includes(13));
-  s.board[40] = mk("scout", 1);
-  const up = legalMoves(s, 40);
-  check("Blocked tiles 16/23/24/31 stop movement", up.includes(32) && !up.includes(24) && !up.includes(16) && s.hazards.join() === "16,23,24,31");
+  s.board[35]!.k = 2;
+  const diag = legalMoves(s, 35);
+  check("Scout with 2 chevrons gains diagonals", diag.includes(26) && diag.includes(28) && diag.includes(14));
+  s.board[42] = mk("scout", 1);
+  const up = legalMoves(s, 42);
+  check("Lakes (tiles 18 and 29) stop movement", up.includes(34) && up.includes(26) && !up.includes(18) && !up.includes(10) && s.hazards.join() === "18,29");
 }
 {
   const s = scenario(empty(), { mission: "nightstorm" });
   s.rain = true;
-  s.board[34] = mk("scout", 1);
-  const mv = legalMoves(s, 34);
+  s.board[35] = mk("scout", 1);
+  const mv = legalMoves(s, 35);
   check("Rain grounds Scouts (single steps)", mv.length === 4 && !mv.includes(18));
 }
 {
   const s = scenario(empty());
-  s.board[10] = mk("scout", 1);
-  s.board[26] = mk("bomb", 0);
-  const mv = legalMoves(s, 10);
-  check("Enemy piece is an attack target that ends the slide", mv.includes(26) && !mv.includes(34));
+  s.board[11] = mk("scout", 1);
+  s.board[27] = mk("bomb", 0);
+  const mv = legalMoves(s, 11);
+  check("Enemy piece is an attack target that ends the slide", mv.includes(27) && !mv.includes(35));
   const d = mk("scout", 0);
   d.depot = true;
   s.board[5] = d;
@@ -156,26 +156,26 @@ check("General striking the Spy wins", resolveClash(mk("general", 1), mk("spy", 
   check("Airdrop lands on tiles 40-47", dropped?.t === "miner" && s.board[40] === dropped && s.cp === 11);
 }
 {
-  check("Extraction line is tiles 17-22", EXT_BAND.join() === "17,18,19,20,21,22");
+  check("Extraction line is tiles 17-22 minus the lake at 18", EXT_BAND.join() === "17,19,20,21,22");
   const b = empty();
   const gen = mk("general", 1);
   gen.vip = true;
-  b[26] = gen;
+  b[25] = gen;
   b[8] = mk("flag", 0);
   b[0] = mk("general", 0);
   const s = scenario(b, { mission: "extraction" });
-  tryMove(s, 26, 18);
+  tryMove(s, 25, 17);
   check("VIP General reaching the line wins", s.over === "victory");
 }
 {
   const b = empty();
   const gen = mk("general", 1);
   gen.vip = true;
-  b[26] = gen;
-  b[18] = mk("marshal", 0);
+  b[25] = gen;
+  b[17] = mk("marshal", 0);
   b[10] = mk("flag", 0);
   const s = scenario(b, { mission: "extraction" });
-  tryMove(s, 26, 18);
+  tryMove(s, 25, 17);
   check("Losing the VIP General loses the mission", s.over === "defeat");
 }
 {

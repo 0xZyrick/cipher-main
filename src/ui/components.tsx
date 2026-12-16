@@ -1,8 +1,9 @@
 // Shared UI atoms: 9-slice brass buttons, metal plates, paper sheets, cards.
-import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import type { Piece } from "../game/types.ts";
 
 export const cardImg = (t: string) => `/assets/card_${t}.webp`;
+export const terrainImg = (m: string) => `/assets/terrain_${m}.webp`;
 
 export function Brass({ children, onClick, disabled, kind, title }: {
   children: ReactNode;
@@ -64,24 +65,116 @@ export function Chip({ k, label }: { k: number; label: string }) {
   );
 }
 
-const FAN = ["scout", "general", "miner", "marshal", "spy", "bomb", "flag"];
+const SPREAD = ["spy", "scout", "miner", "general", "marshal", "bomb", "flag"];
 
-/** A hand of cards that fans out and leans toward the pointer (mouse or touch). */
-export function CardFan() {
-  const set = (e: RPointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mx", String(((e.clientX - r.left) / r.width) * 2 - 1));
-    e.currentTarget.style.setProperty("--my", String(((e.clientY - r.top) / r.height) * 2 - 1));
+/** Home: a hand fanned on an arc round a point off the left edge, reaching toward the top, the bottom and the side.
+ *  The card nearest the finger or pointer slides out and straightens. */
+export function CardSpread() {
+  const [on, setOn] = useState<number | null>(null);
+  const pick = (e: RPointerEvent<HTMLDivElement>) => {
+    let best = 0, bd = Infinity;
+    Array.from(e.currentTarget.children).forEach((c, i) => {
+      const r = c.getBoundingClientRect();
+      const d = Math.hypot(e.clientX - (r.x + r.width / 2), e.clientY - (r.y + r.height / 2));
+      if (d < bd) { bd = d; best = i; }
+    });
+    setOn(best);
   };
-  const reset = (e: RPointerEvent<HTMLDivElement>) => {
-    e.currentTarget.style.setProperty("--mx", "0");
-    e.currentTarget.style.setProperty("--my", "0");
-  };
+  const mid = (SPREAD.length - 1) / 2;
   return (
-    <div className="fan" onPointerMove={set} onPointerLeave={reset} onPointerUp={reset} aria-hidden="true">
-      {FAN.map((t, i) => (
-        <i key={t} style={{ ["--i" as string]: i - 3, backgroundImage: `url(${cardImg(t)})` }} />
+    <div className="spread" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setOn(null)} aria-hidden="true">
+      {SPREAD.map((t, i) => {
+        const a = ((i - mid) * 19 * Math.PI) / 180; // 19 degrees between cards
+        return (
+          <i
+            key={t}
+            className={`sc${on === i ? " on" : ""}`}
+            style={{ ["--ax" as string]: Math.cos(a).toFixed(3), ["--ay" as string]: Math.sin(a).toFixed(3), ["--r" as string]: `${(-(i - mid) * 7).toFixed(1)}deg`, backgroundImage: `url(${cardImg(t)})` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** Home header: a hand of cards fanned on an arc. The card nearest the finger or pointer lifts and straightens. */
+export function CardFan() {
+  const [on, setOn] = useState<number | null>(null);
+  const pick = (e: RPointerEvent<HTMLDivElement>) => {
+    let best = 0, bd = Infinity;
+    Array.from(e.currentTarget.children).forEach((c, i) => {
+      const r = c.getBoundingClientRect();
+      const d = Math.abs(e.clientX - (r.x + r.width / 2));
+      if (d < bd) { bd = d; best = i; }
+    });
+    setOn(best);
+  };
+  const mid = (SPREAD.length - 1) / 2;
+  return (
+    <div className="fan" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setOn(null)} role="img" aria-label="Cipher">
+      {SPREAD.map((t, i) => (
+        <i key={t} className={`fc${on === i ? " on" : ""}`} style={{ ["--o" as string]: i - mid, backgroundImage: `url(${cardImg(t)})` }} />
       ))}
+    </div>
+  );
+}
+
+/** One full-bleed table scene (Login, Home, Leaderboard): the wood table, nothing on it. */
+export function TableScene({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`screen scene${className ? " " + className : ""}`}>
+      <div className="scene-wood" aria-hidden="true" />
+      <div className="scene-vignette" aria-hidden="true" />
+      <div className="scene-body">{children}</div>
+    </div>
+  );
+}
+
+const BOOM_FRAMES = 15;
+/**
+ * Explosion sprite played exactly once, centred on its parent card (the parent must be position: relative).
+ * Calls onDone after the last frame, so the caller can wait for the real end of the animation.
+ */
+export function Boom({ onDone, frameMs = 85, size = 2, delay = 0 }: { onDone: () => void; frameMs?: number; size?: number; delay?: number }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    let raf = 0;
+    let dead = false;
+    const node = el.current;
+    const start = performance.now() + delay;
+    const tick = (now: number) => {
+      if (dead || !node) return;
+      const f = Math.floor((now - start) / frameMs);
+      if (f < 0) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      if (f >= BOOM_FRAMES) {
+        node.style.opacity = "0";
+        done.current();
+        return;
+      }
+      node.style.opacity = "1";
+      node.style.backgroundPosition = `${(f % 5) * 25}% ${Math.floor(f / 5) * 50}%`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      dead = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [frameMs, delay]);
+  return <span ref={el} className="boom-fx" style={{ ["--s" as string]: size }} aria-hidden="true" />;
+}
+
+/** Small branding line, sits low on any dark background. */
+export function PoweredBy({ className }: { className?: string }) {
+  return (
+    <div className={`powered${className ? " " + className : ""}`}>
+      <span>Powered by</span>
+      <b>Starknet</b>
     </div>
   );
 }

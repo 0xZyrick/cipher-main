@@ -35,14 +35,14 @@ const friendly = (e: unknown): string => {
     : m;
 };
 
-export function OnchainBattle({ onExit }: { onExit: () => void }) {
+export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSettled?: (won: boolean, ref: string) => void }) {
   const session = useSession();
   const [phase, setPhase] = useState<Phase>("deploy");
   const [ranks, setRanks] = useState<number[]>(() => randomRanks());
   const [pick, setPick] = useState<number | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [step, setStep] = useState("");
-  const [hint, setHint] = useState("Tap two of your cards to swap them. The HQ must stay on the back row.");
+  const [hint, setHint] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -86,7 +86,7 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       setLog([]);
       setPhase("play");
       trackEvent("onchain_match_start");
-      setHint("Your move. Tap a card, then a highlighted square.");
+      setHint("Your move");
     } catch (e) { fail(e); }
   };
 
@@ -99,9 +99,9 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
     const next = [...ranks];
     [next[pick], next[idx]] = [next[idx]!, next[pick]!];
     setPick(null);
-    if (!onBackRow(1, startTile(1, next.indexOf(HQ)))) { setHint("The HQ must stay on the back row."); return; }
+    if (!onBackRow(1, startTile(1, next.indexOf(HQ)))) { setHint("HQ stays on the back row"); return; }
     setRanks(next);
-    setHint("Tap two of your cards to swap them. The HQ must stay on the back row.");
+    setHint("");
   };
 
   // ---------- play ----------
@@ -125,12 +125,12 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       const lastMove = [...r.events].reverse().find((e): e is Extract<GameEvent, { from: number }> => "from" in e && typeof e.from === "number");
       setLast(lastMove ? [lastMove.from, lastMove.to] : mv);
       if (r.over) { bump(); await conclude(r.over.winner); return; }
-      if (r.stalled) { setHint("This game reached the 1000-move limit. It cannot be settled; the contract owner can void it."); bump(); return; }
+      if (r.stalled) { setHint("Move limit reached. This game cannot be settled."); bump(); return; }
       if (game.legal().length === 0) {
         const p = await game.pinned();
         if (p.over) { bump(); await conclude(p.over.winner); return; }
       }
-      setHint("Your move.");
+      setHint("Your move");
       bump();
     } catch (e) {
       setHint(friendly(e));
@@ -154,13 +154,14 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       await confirmed(tx.transactionHash);
       setResult({ winner: winnerRef.current, tx: tx.transactionHash });
       setPhase("done");
+      onSettled?.(winnerRef.current === 1, tx.transactionHash);
       trackEvent("onchain_match_end", { victory: winnerRef.current === 1 });
     } catch (e) { fail(e); }
   };
   const conclude = async (winner: 1 | 2) => { winnerRef.current = winner; await settle(); };
 
   const retreat = async () => {
-    if (!retreating) { setRetreating(true); setHint("Retreating counts as a loss. Tap again to confirm."); return; }
+    if (!retreating) { setRetreating(true); setHint("Tap again to confirm. Counts as a loss."); return; }
     const game = gameRef.current!;
     setPhase("settling");
     setStep("Recording your retreat on Starknet…");
@@ -169,6 +170,7 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       await confirmed(tx.transactionHash);
       setResult({ winner: 2, tx: tx.transactionHash });
       setPhase("done");
+      onSettled?.(false, tx.transactionHash);
       trackEvent("onchain_match_end", { victory: false, reason: "retreat" });
     } catch (e) { fail(e); }
   };
@@ -176,7 +178,7 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
   const again = () => {
     gameRef.current = null; finRef.current = null; setResult(null); setLog([]); setLast(null);
     setRanks(randomRanks()); setPick(null); setSel(null); setRetreating(false); setError(null);
-    setHint("Tap two of your cards to swap them. The HQ must stay on the back row.");
+    setHint("");
     setPhase("deploy");
   };
 
@@ -191,7 +193,6 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
       <div className="rail rail-l">
         <Sheet id="mission-sheet">
           <h3>On-chain match</h3>
-          <p>Capture the enemy HQ. Your army is committed on Starknet before the first move and checked when the game ends.</p>
           {g && <div className="meta-row"><span>Match <b>{g.matchId}</b></span><span>Moves <b>{g.moves.length}</b></span></div>}
         </Sheet>
 
@@ -280,7 +281,7 @@ export function OnchainBattle({ onExit }: { onExit: () => void }) {
             );
           })}
         </section>
-        <p id="hint">{hint}</p>
+        {hint && <p id="hint">{hint}</p>}
       </div>
 
       <div className="rail rail-r">
