@@ -374,6 +374,7 @@ export function App() {
   };
   const settingsProps = {
     sfx: save.settings.sfx, music: save.settings.music, theme, analyticsOn,
+    onInstall: () => void addToHomeScreen(), installMessage, installed,
     onSfx: () => update((d) => ({ ...d, settings: { ...d.settings, sfx: !d.settings.sfx } })),
     onMusic: () => update((d) => ({ ...d, settings: { ...d.settings, music: !d.settings.music } })),
     onTheme: () => setTheme((x) => (x === "table" ? "blueprint" : "table")),
@@ -394,9 +395,6 @@ export function App() {
 
       {screen === "login" && (
         <Login
-          onInstall={() => void addToHomeScreen()}
-          installMessage={installMessage}
-          installed={installed}
           onEnter={(guest, name, wallet) => {
             trackEvent("login_complete", { method: guest ? "guest" : "account" });
             update((d) => ({
@@ -419,9 +417,6 @@ export function App() {
           onRanked={() => setScreen("ranked-setup")}
           onProfile={() => setProfileOpen(true)}
           onSettings={() => setSettingsOpen(true)}
-          onInstall={() => void addToHomeScreen()}
-          installMessage={installMessage}
-          installed={installed}
           onSignIn={() => setScreen("login")}
           onNormal={() => setScreen("normal-setup")}
           onChallenge={startCampaign}

@@ -67,6 +67,7 @@ export interface SettingsExtra {
 export interface SettingsProps {
   sfx: boolean; music: boolean; theme: Theme; analyticsOn: boolean;
   onSfx: () => void; onMusic: () => void; onTheme: () => void; onAnalytics: () => void;
+  onInstall: () => void; installMessage: string | null; installed: boolean;
   onRestart?: () => void; onClose: () => void;
   /** Home only: account, record, sign out and reset. */
   extra?: SettingsExtra;
@@ -74,8 +75,8 @@ export interface SettingsProps {
 export function SettingsModal(p: SettingsProps) {
   const [more, setMore] = useState(false);
   const [sure, setSure] = useState(false);
-  const Row = ({ label, on, onClick, danger }: { label: string; on: string; onClick: () => void; danger?: boolean }) => (
-    <button className={`set-row${danger ? " danger" : ""}`} onClick={onClick}><span>{label}</span><b>{on}</b></button>
+  const Row = ({ label, on, onClick, danger, disabled }: { label: string; on: string; onClick: () => void; danger?: boolean; disabled?: boolean }) => (
+    <button className={`set-row${danger ? " danger" : ""}`} onClick={onClick} disabled={disabled}><span>{label}</span><b>{on}</b></button>
   );
   const x = p.extra;
   return (
@@ -83,6 +84,8 @@ export function SettingsModal(p: SettingsProps) {
       <div className="set-list">
         <Row label="Sound effects" on={p.sfx ? "On" : "Off"} onClick={p.onSfx} />
         <Row label="Music" on={p.music ? "On" : "Off"} onClick={p.onMusic} />
+        <Row label="Add to Home Screen" on={p.installed ? "Installed" : "Add"} onClick={p.onInstall} disabled={p.installed} />
+        {p.installMessage && <div className="set-row static" role="status"><span>{p.installMessage}</span></div>}
         {p.onRestart && <Row label="Restart this battle" on="Restart" onClick={p.onRestart} />}
         {x && (x.signedIn
           ? <Row label={x.account} on="Sign out" onClick={() => { p.onClose(); x.onSignOut(); }} />
