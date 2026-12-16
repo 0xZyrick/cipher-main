@@ -44,12 +44,12 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   );
 }
 
-export function ConfirmModal({ title, body, confirm, onConfirm, onCancel }: { title: string; body: ReactNode; confirm: string; onConfirm: () => void; onCancel: () => void }) {
+export function ConfirmModal({ title, body, confirm, cancel = "Stay", onConfirm, onCancel, onDismiss }: { onDismiss?: () => void; title: string; body: ReactNode; confirm: string; cancel?: string; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <Modal title={title} onClose={onCancel}>
+    <Modal title={title} onClose={onDismiss ?? onCancel}>
       <p>{body}</p>
       <div className="cmd-actions">
-        <Brass kind="alt" onClick={onCancel}>Stay</Brass>
+        <Brass kind="alt" onClick={onCancel}>{cancel}</Brass>
         <Brass kind="alt" onClick={onConfirm}>{confirm}</Brass>
       </div>
     </Modal>
