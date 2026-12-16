@@ -15,7 +15,8 @@ import { Brass, CardFace } from "../components.tsx";
 import { BrassCorners, ConfirmModal, Icon, IconBtn, ProfileTag, SettingsModal, portraitFor, type SettingsProps } from "../hud.tsx";
 import { BOTS } from "../../rating/elo.ts";
 import { ready, BOOM_SHEET } from "../preload.ts";
-import { boxOf, clearFx, destroy, flip, ghost, nextFrame, scaleTo, scorch, slide, smokeAt, verdict, wait, type Box } from "../fx.ts";
+import type { RankedMatch } from "../../chain/rankedMatch.ts";
+import { boxOf, clearFx, destroy, flip, ghost, nextFrame, scaleTo, scorch, sideCard, slide, smokeAt, verdict, wait, type Box } from "../fx.ts";
 import type { BattleConfig, BattleEvent, BattleState, Board, OrderId, Piece } from "../../game/types.ts";
 
 const DIRS = ["◀", "▶", "▲", "▼"];
@@ -62,9 +63,11 @@ function Frontline() {
   );
 }
 
-export function Battle({ config, onEnd, hud }: {
+export function Battle({ config, onEnd, hud, remote }: {
   config: BattleConfig;
-  onEnd: (outcome: ReturnType<typeof battleOutcome>, state: BattleState) => void;
+  onEnd: (outcome: ReturnType<typeof battleOutcome>, state: BattleState, txHash?: string) => void;
+  /** Ranked: the same table, with the enemy and the result on Starknet. */
+  remote?: RankedMatch;
   tutorial?: boolean;
   hud: BattleHud;
 }) {
@@ -91,6 +94,9 @@ export function Battle({ config, onEnd, hud }: {
   const [confirm, setConfirm] = useState<null | "exit" | "forfeit">(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fxPath, setFxPath] = useState<{ d: string; cls: string; tx: number; ty: number; rot: number } | null>(null);
+  const [status0, setStatus] = useState(""); // what the chain is doing right now
+  const [starting, setStarting] = useState(false);
+  const [settleError, setSettleError] = useState<string | null>(null);
   const boardRef = useRef<HTMLElement>(null);
   const endedRef = useRef(false);
 
@@ -196,7 +202,22 @@ export function Battle({ config, onEnd, hud }: {
     setTimeout(() => setDealing(false), 900);
   };
 
-  const doLock = () => {
+  const doLock = async () => {
+    if (remote) {
+      setSel(null);
+      setInspect(null);
+      setHint("");
+      setStarting(true);
+      try {
+        await remote.start(s, setStatus);
+      } catch (e) {
+        setHint(e instanceof Error ? e.message : String(e));
+        return;
+      } finally {
+        setStarting(false);
+        setStatus("");
+      }
+    }
     lockFormations(s);
     viewRef.current = [...s.board];
     setView(viewRef.current);
@@ -209,15 +230,31 @@ export function Battle({ config, onEnd, hud }: {
     bump();
   };
 
-  const doForfeit = () => {
+  const doForfeit = async () => {
     if (endedRef.current || s.phase !== "battle") return;
     endedRef.current = true;
     setConfirm(null);
     s.over = "defeat";
     s.overReason = "You forfeited the engagement";
+    let tx: string | undefined;
+    if (remote) {
+      setBusy(true);
+      setStatus("Recording your forfeit on Starknet…");
+      try {
+        tx = await remote.abandon();
+      } catch (e) {
+        endedRef.current = false;
+        s.over = null;
+        setHint(e instanceof Error ? e.message : String(e));
+        return;
+      } finally {
+        setBusy(false);
+        setStatus("");
+      }
+    }
     sound.play("defeat");
     setOver(true);
-    setTimeout(() => onEnd(battleOutcome(s), s), 900);
+    setTimeout(() => onEnd(battleOutcome(s), s, tx), 900);
   };
 
   // ---------- animations on the table ----------
@@ -300,7 +337,12 @@ export function Battle({ config, onEnd, hud }: {
     else reveal.push(scaleTo(gd, 1.12, 260));
     await Promise.all(reveal);
     const tag = verdict(e.msg!, contact, tb);
-    await wait(600);
+
+    // both fighters also stand beside the board: theirs on the left, yours on the right
+    const table = boxOf(boardRef.current)!;
+    const beside = (p: Piece) => sideCard(face(p, true), RANK_NAME[p.t], p.side === 1 ? "right" : "left", table);
+    const sa = beside(A), sd = beside(D);
+    await wait(900);
 
     // the loser(s) break apart on the table
     const blast = bomb ? 2.5 : e.result === "both" ? 2.1 : 1.8;
@@ -314,6 +356,9 @@ export function Battle({ config, onEnd, hud }: {
     const breaking: Promise<void>[] = [];
     if (e.result === "d" || e.result === "both") breaking.push(destroy(ga, { blast }));
     if (e.result === "a" || e.result === "both") breaking.push(destroy(gd, { blast, fire: !(bomb && e.result === "a") }));
+    // the loser's side card scatters with it
+    if (e.result === "d" || e.result === "both") breaking.push(destroy(sa, { blast: 1.1 }));
+    if (e.result === "a" || e.result === "both") breaking.push(destroy(sd, { blast: 1.1, fire: !(bomb && e.result === "a") }));
     if (bomb && e.result === "d") scorch(tb); // the bomb itself stays, blackened
     await Promise.all(breaking);
 
@@ -334,13 +379,49 @@ export function Battle({ config, onEnd, hud }: {
     await nextFrame();
     ga.remove();
     gd.remove();
+    sa.remove();
+    sd.remove();
     await wait(380); // a beat on the table before the next move
   };
 
   // ---------- the full round ----------
+  /** Ranked only: sign the finished game off on Starknet, then show the result. */
+  const settleRemote = async () => {
+    setSettleError(null);
+    setStatus("Settling on Starknet…");
+    try {
+      const tx = await remote!.settle();
+      onEnd(battleOutcome(s), s, tx);
+    } catch (e) {
+      setSettleError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStatus("");
+    }
+  };
+
   const playRound = async (from: number, to: number) => {
-    const evs = tryMove(s, from, to);
-    if (!evs.length) return;
+    let evs: BattleEvent[];
+    if (remote) {
+      setBusy(true);
+      setSel(null);
+      setHint("");
+      setStatus("Enemy is thinking…");
+      try {
+        evs = await remote.play(s, from, to);
+      } catch (e) {
+        // show the board as the chain game has it, and let the player carry on
+        viewRef.current = [...s.board];
+        setView(viewRef.current);
+        setHint(e instanceof Error ? e.message : String(e));
+        setBusy(false);
+        return;
+      } finally {
+        setStatus("");
+      }
+    } else {
+      evs = tryMove(s, from, to);
+    }
+    if (!evs.length) { setBusy(false); return; }
     setBusy(true);
     setSel(null);
     setOrder(null);
@@ -376,6 +457,7 @@ export function Battle({ config, onEnd, hud }: {
       await wait(400);
       setOver(true);
       await wait(2000); // every card turns face up, then a beat to read the final position
+      if (remote) { await settleRemote(); return; }
       setBusy(false);
       onEnd(battleOutcome(s), s);
       return;
@@ -460,13 +542,24 @@ export function Battle({ config, onEnd, hud }: {
   const modals = (
     <>
       {settingsOpen && <SettingsModal {...hud.settings} onRestart={hud.ranked ? undefined : () => { setSettingsOpen(false); setConfirm(null); hud.onRestart(); }} onClose={() => setSettingsOpen(false)} />}
+      {settleError && (
+        <ConfirmModal
+          title="The result is not recorded yet"
+          body={settleError}
+          confirm="Try again"
+          onCancel={() => hud.onExit(false)}
+          cancel="Leave"
+          onDismiss={() => undefined}
+          onConfirm={() => void settleRemote()}
+        />
+      )}
       {confirm === "exit" && (
         <ConfirmModal
           title="Leave the match?"
           body={hud.ranked && s.phase === "battle" ? "This is a ranked match. Leaving now counts as a loss." : "Your progress in this battle will be lost."}
           confirm="Exit"
           onCancel={() => setConfirm(null)}
-          onConfirm={() => hud.onExit(s.phase === "battle" && !s.over)}
+          onConfirm={() => { if (remote && !s.over) void remote.abandon().catch(() => undefined); hud.onExit(s.phase === "battle" && !s.over); }}
         />
       )}
       {confirm === "forfeit" && (
@@ -475,7 +568,7 @@ export function Battle({ config, onEnd, hud }: {
           body={hud.ranked ? "The engagement ends as a defeat and your rating drops." : "The engagement ends as a defeat."}
           confirm="Forfeit"
           onCancel={() => setConfirm(null)}
-          onConfirm={doForfeit}
+          onConfirm={() => void doForfeit()}
         />
       )}
     </>
@@ -499,17 +592,17 @@ export function Battle({ config, onEnd, hud }: {
                     show
                     className={`c p mine zone${i === sel ? " sel" : ""}${dealing ? " deal" : ""}`}
                     ariaLabel={p ? RANK_NAME[p.t] : "Empty"}
-                    onClick={() => p && tapDeploy(i)}
+                    onClick={() => p && !starting && tapDeploy(i)}
                     style={{ ["--rot" as string]: p ? tilt(p.id) : undefined, ["--d" as string]: `${k * 35}ms`, cursor: "grab" }}
                   />
                 );
               })}
             </section>
           </div>
-          {hint && <p className="deploy-prompt" aria-live="polite">{hint}</p>}
+          {(status0 || hint) && <p className="deploy-prompt" aria-live="polite">{status0 || hint}</p>}
           <div className="deploy-actions">
-            <Brass kind="alt" onClick={doReshuffle}>Reshuffle</Brass>
-            <Brass kind="big" onClick={doLock}>Deploy</Brass>
+            <Brass kind="alt" onClick={doReshuffle} disabled={starting}>Reshuffle</Brass>
+            <Brass kind="big" onClick={() => void doLock()} disabled={starting}>Deploy</Brass>
           </div>
         </div>
         {modals}
@@ -535,7 +628,7 @@ export function Battle({ config, onEnd, hud }: {
 
       <ProfileTag tone="foe" name={bot.name} art={`/assets/profile_${bot.id}.webp`} active={foeActive} />
 
-      <div className={`orders${railOpen ? " open" : ""}`}>
+      {!remote && <div className={`orders${railOpen ? " open" : ""}`}>
         <button className="orders-toggle" aria-label={railOpen ? "Collapse orders" : "Expand orders"} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
           <Icon d="chevron" size={16} />
         </button>
@@ -560,15 +653,15 @@ export function Battle({ config, onEnd, hud }: {
             <em>{ORDER_COST[o]}</em>
           </button>
         ))}
-      </div>
+      </div>}
 
-      <ProfileTag tone="me" name={hud.name} art={portraitFor(hud.name, bot.id)} active={meActive} cp={s.cp} />
+      <ProfileTag tone="me" name={hud.name} art={portraitFor(hud.name, bot.id)} active={meActive} cp={remote ? undefined : s.cp} />
 
       <div className="mid">
         <div
           className="board-wrap table-board"
           onPointerMove={(ev) => {
-            if (ev.pointerType !== "mouse" || sel !== null) return;
+            if (ev.pointerType !== "mouse" || sel !== null || busy) return;
             const el = (ev.target as HTMLElement).closest?.("#board .c");
             if (!el || !boardRef.current) return setInspect(null);
             const idx = Array.prototype.indexOf.call(boardRef.current.children, el);
@@ -580,7 +673,7 @@ export function Battle({ config, onEnd, hud }: {
           <section id="board" ref={boardRef as React.RefObject<HTMLElement>} aria-label="Battlefield">
             {view.map((p, i) => {
               const isHz = crateTiles.includes(i);
-              const show = !!p && (p.side === 1 || over || peeks.has(p.id));
+              const show = !!p && (p.side === 1 || (over && !p.unknown) || peeks.has(p.id));
               const cls = [
                 "c",
                 isHz ? "hz hz-crate" : "",
@@ -619,7 +712,7 @@ export function Battle({ config, onEnd, hud }: {
           </section>
           <Frontline />
         </div>
-        {hint && <p id="hint">{hint}</p>}
+        {(status0 || hint) && <p id="hint">{status0 || hint}</p>}
       </div>
 
       <div className={`inspect${inspect ? " on" : ""}`} aria-hidden={!inspect}>
