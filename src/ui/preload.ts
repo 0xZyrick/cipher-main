@@ -1,5 +1,6 @@
 // Image preloading. `ready` resolves only after the image is fully decoded, so nothing ever paints half-loaded.
 const cache = new Map<string, Promise<void>>();
+const held: HTMLImageElement[] = []; // keeps decoded pictures in memory for the whole visit
 
 export function ready(src: string): Promise<void> {
   let p = cache.get(src);
@@ -8,6 +9,7 @@ export function ready(src: string): Promise<void> {
       const img = new Image();
       img.decoding = "async";
       img.src = src;
+      held.push(img);
       const done = () => resolve();
       if (img.decode) img.decode().then(done, done);
       else {
@@ -26,24 +28,54 @@ export function warm(srcs: string[]): void {
 }
 
 export const BOOM_SHEET = "/assets/boom_sheet.webp";
+// Every picture the game shows. Boot waits for all of them, so no screen ever paints one half loaded.
 export const SCENE_ASSETS = [
   "/assets/board_tex.webp",
   "/assets/logo/cipher-emblem.webp",
+  "/assets/logo/cipher-icon.webp",
+  "/assets/logo_zyrick.webp",
+  "/assets/logo_wippo.webp",
   "/assets/frame_btn.webp",
-  "/assets/card_scout.webp",
-  "/assets/card_general.webp",
-  "/assets/card_miner.webp",
-  "/assets/card_marshal.webp",
-  "/assets/card_spy.webp",
-  "/assets/card_bomb.webp",
-  "/assets/card_flag.webp",
-  "/assets/card_back.webp",
-  BOOM_SHEET,
+  "/assets/frame_plate.webp",
+  "/assets/frame_sheet.webp",
+  "/assets/frame_tray.webp",
+  "/assets/boom_sheet.webp",
   "/assets/star_gold.webp",
   "/assets/prop_crate.webp",
+  "/assets/hazard.webp",
   "/assets/paper.webp",
-  "/assets/frame_plate.webp",
+  "/assets/paper_victory.webp",
+  "/assets/paper_defeat.webp",
+  "/assets/map.webp",
+  "/assets/map_paper.webp",
+  "/assets/desk.webp",
+  "/assets/bg_wood.webp",
+  "/assets/card_back.webp",
+  "/assets/card_flag.webp",
+  "/assets/card_spy.webp",
+  "/assets/card_scout.webp",
+  "/assets/card_miner.webp",
+  "/assets/card_general.webp",
+  "/assets/card_marshal.webp",
+  "/assets/card_bomb.webp",
   "/assets/order_intel.webp",
   "/assets/order_smoke.webp",
   "/assets/order_drop.webp",
+  "/assets/profile_garrison.webp",
+  "/assets/profile_fortress.webp",
+  "/assets/profile_blitz.webp",
+  "/assets/profile_shadow.webp",
+  "/assets/terrain_coastline.webp",
+  "/assets/terrain_railyard.webp",
+  "/assets/terrain_enemycommand.webp",
+  "/assets/terrain_extraction.webp",
+  "/assets/terrain_nightstorm.webp",
+  "/assets/rank_cadet.webp",
+  "/assets/rank_captain.webp",
+  "/assets/rank_colonel.webp",
+  "/assets/rank_general.webp",
+  "/assets/rank_lieutenant.webp",
+  "/assets/rank_major.webp",
+  "/assets/rank_rookie.webp",
+  "/assets/bomb.gif",
 ];
