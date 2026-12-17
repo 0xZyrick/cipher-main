@@ -8,7 +8,7 @@ import { GAME_ADDRESS, chainConfig, txLink } from "../../chain/config.ts";
 import { confirmed, ensureSession, openWallet, startedMatchId } from "../../chain/wallet.ts";
 import { OnchainGame, randomRanks, type GameEvent } from "../../chain/onchain.ts";
 import { humanError } from "../../errors.ts";
-import { BOMB, GENERAL, HAZARDS, HQ, MARSHAL, MINER, SCOUT, SPY, onBackRow, startTile } from "../../chain/engine.ts";
+import { BOMB, GENERAL, HQ, LAYOUTS, MARSHAL, MINER, SCOUT, SPY, onBackRow, startTile } from "../../chain/engine.ts";
 import type { EmbeddedWallet } from "../../wallet-sdk/index.ts";
 import type { Piece, Rank } from "../../game/types.ts";
 
@@ -238,7 +238,7 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
         </div>
         <section id="board" aria-label="Battlefield">
           {cells.map((i) => {
-            const hazard = HAZARDS.has(i);
+            const hazard = LAYOUTS[g?.layout ?? 0]!.has(i);
             let p: Piece | null = null;
             let show = false;
             let k = 0;

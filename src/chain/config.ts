@@ -9,13 +9,16 @@ export const GAME_ADDRESS: string =
 /** Sepolia STRK. Only used by the SDK's getBalance. */
 export const STRK = "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d";
 export const GATEWAY_PROJECT = "zap";
-export const GAME_ENTRYPOINTS = ["start_match", "settle_match", "abandon_match"];
+export const GAME_ENTRYPOINTS = ["start_match", "settle_match", "abandon_match", "link_account"];
 
 export const chainConfig = () => ({
   rpcUrl: need("VITE_RPC_URL", import.meta.env.VITE_RPC_URL),
   paymasterUrl: `${need("VITE_GATEWAY_URL", import.meta.env.VITE_GATEWAY_URL)}/v1/${GATEWAY_PROJECT}`,
   matchUrl: need("VITE_MATCH_URL", import.meta.env.VITE_MATCH_URL),
 });
+
+/** True when this build can play onchain. Without it, Normal battles stay in the browser. */
+export const chainReady = () => !!(import.meta.env.VITE_RPC_URL && import.meta.env.VITE_GATEWAY_URL && import.meta.env.VITE_MATCH_URL);
 
 export const txLink = (hash: string) => `https://sepolia.voyager.online/tx/${hash}`;
 

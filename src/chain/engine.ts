@@ -3,7 +3,18 @@ import { hash } from "starknet";
 
 export const HQ = 0, SPY = 1, SCOUT = 2, MINER = 3, GENERAL = 8, MARSHAL = 10, BOMB = 11;
 export const COLS = 8, ROWS = 6, TILES = COLS * ROWS, PIECES = 16;
-export const HAZARDS = new Set([16, 23, 24, 31]);
+/** Blocked tiles per board layout. Same as `hazard` in the contract's rules.cairo. */
+export const LAYOUTS: ReadonlySet<number>[] = [
+  new Set([16, 23, 24, 31]),         // 0 Flanks: the original board
+  new Set([18, 29]),                 // 1 Coastline lakes
+  new Set([19, 20, 27, 28]),         // 2 Centre
+  new Set([17, 22, 25, 30]),         // 3 Narrows
+  new Set([16, 18, 21, 26, 29, 31]), // 4 Gauntlet, the hardest
+];
+/** Missions played onchain, numbered as the front end's MissionId list. */
+export const COASTLINE = 0, ENEMYCOMMAND = 2, EXTRACTION = 3, NIGHTSTORM = 4;
+/** Night storm: it rains on rounds 2 and 3 of every 4 (a round is one move each), so on move n (from 0) when n % 8 >= 4. */
+export const raining = (mission: number, moveIndex: number) => mission === NIGHTSTORM && moveIndex % 8 >= 4;
 /** 1 HQ, 1 Spy, 4 Scouts, 3 Miners, 3 Generals, 1 Marshal, 3 Bombs. */
 export const ARMY = [HQ, SPY, SCOUT, SCOUT, SCOUT, SCOUT, MINER, MINER, MINER, GENERAL, GENERAL, GENERAL, MARSHAL, BOMB, BOMB, BOMB];
 /** Side 1 (the player) moves first. */
@@ -46,7 +57,9 @@ export function setup(home: Army, away: Army): Board {
 const STRAIGHT = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const DIAGONAL = [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
 
-export function legalMoves(b: Board, side: Side): Move[] {
+/** `grounded`: rain is falling, so a Scout moves one step like everyone else. */
+export function legalMoves(b: Board, side: Side, layout = 0, grounded = false): Move[] {
+  const blocked = LAYOUTS[layout]!;
   const out: Move[] = [];
   b.forEach((p, from) => {
     if (!p || p.side !== side || !movable(p.rank)) return;
@@ -56,10 +69,10 @@ export function legalMoves(b: Board, side: Side): Move[] {
       for (;;) {
         r += dr; c += dc;
         const to = r * COLS + c;
-        if (r < 0 || r >= ROWS || c < 0 || c >= COLS || HAZARDS.has(to)) break;
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS || blocked.has(to)) break;
         if (b[to]?.side === side) break;
         out.push([from, to]);
-        if (b[to] || p.rank !== SCOUT) break;
+        if (b[to] || p.rank !== SCOUT || grounded) break;
       }
     }
   });
@@ -82,4 +95,22 @@ export function apply(b: Board, [from, to]: Move): boolean {
   else if (result === "defender") d.kills++;
   else b[to] = null;
   return d.rank === HQ;
+}
+
+/** Extraction: the lowest-numbered General of your army is the one to escort. -1 if there is none. Same as `vip_id` in rules.cairo. */
+export const vipIndex = (homeRanks: number[]): number => homeRanks.indexOf(GENERAL);
+
+/** Rail yard: the 2x2 radio tower, and the Control a side needs. Same as `tower_count` in rules.cairo. */
+export const RAILYARD = 1;
+export const TOWER = [19, 20, 27, 28];
+export const CONTROL_TARGET = 5;
+/**
+ * Rail yard scoring, run after `side` moved and no HQ fell: holding more of the tower than the other side scores a point of
+ * Control (`control` is indexed by side). Returns 0 for nothing, 1 for a point, 2 if that point wins the mission.
+ */
+export function holdScore(b: Board, side: Side, control: number[]): 0 | 1 | 2 {
+  const count = (who: number) => TOWER.filter((t) => b[t]?.side === who).length;
+  if (count(side) <= count(3 - side)) return 0;
+  control[side] = (control[side] ?? 0) + 1;
+  return control[side]! >= CONTROL_TARGET ? 2 : 1;
 }

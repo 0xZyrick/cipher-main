@@ -21,6 +21,8 @@ export interface SaveData {
   settings: { sfx: boolean; music: boolean };
   campaign: CampaignSave | null;
   stats: { battlesWon: number; battlesLost: number };
+  /** Commander career XP; absent on older saves. */
+  career?: { xp: number };
 }
 
 const KEY = "cfc_save_v2";

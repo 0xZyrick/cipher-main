@@ -1,25 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Result } from "./elo.ts";
-import { ratings, settleMatch, type MatchRecord, type PlayerRating } from "./store.ts";
+import { fetchProfile, type PlayerRating } from "./store.ts";
 
-/** The signed-in player's rating row, plus `settle` to record a finished ranked match. Guests have no rating. */
+/** The signed-in player's onchain rating. Guests have none. `refresh` rereads it after a ranked match. */
 export function useRating(id: string | null, name: string) {
   const [player, setPlayer] = useState<PlayerRating | null>(null);
-  useEffect(() => {
-    if (!id) { setPlayer(null); return; }
-    let dead = false;
-    void ratings().then((b) => b.getPlayer(id, name)).then((p) => { if (!dead) setPlayer(p); });
-    return () => { dead = true; };
+  const refresh = useCallback(async (): Promise<PlayerRating | null> => {
+    if (!id) { setPlayer(null); return null; }
+    try {
+      const p = (await fetchProfile(id, name)).player;
+      setPlayer(p);
+      return p;
+    } catch (e) {
+      console.error("Could not read the rating", e);
+      return null;
+    }
   }, [id, name]);
-
-  const settle = useCallback(async (opp: { id: string; name: string; rating: number }, result: Result, ref: string): Promise<{ player: PlayerRating; match: MatchRecord } | null> => {
-    if (!id) return null;
-    const b = await ratings();
-    const out = settleMatch(await b.getPlayer(id, name), opp, result, ref);
-    await b.commit(out.player, out.match);
-    setPlayer(out.player);
-    return out;
-  }, [id, name]);
-
-  return { player, settle };
+  useEffect(() => { setPlayer(null); void refresh(); }, [refresh]);
+  return { player, refresh };
 }

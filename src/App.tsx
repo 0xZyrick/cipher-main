@@ -1,10 +1,13 @@
 // App: the screen spine — Boot → Login → Home → Normal / Challenge (D1).
+import { setXmasOff, xmasInSeason, xmasOff } from "./ui/xmas.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sound } from "./audio/sound.ts";
 import { isAnalyticsEnabled, setAnalyticsEnabled, trackEvent, trackScreenView } from "./analytics/index.ts";
 import { loadSave, persistSave, freshSave, wipeSave, type SaveData } from "./campaign/save.ts";
-import { availableNodes, nodeById } from "./campaign/graph.ts";
-import { MISSIONS } from "./game/missions.ts";
+import { availableNodes, EDGES, nodeById } from "./campaign/graph.ts";
+import { newUnlocks, perksFor } from "./campaign/rewards.ts";
+import { careerFor, xpForBattle } from "./campaign/career.ts";
+import { MISSIONS, TURN_LIMITS } from "./game/missions.ts";
 import { type BattleOutcome } from "./game/engine.ts";
 import type { BattleConfig, BattleState, MissionId, RosterUnit, UpgradeId } from "./game/types.ts";
 import { Boot } from "./ui/screens/Boot.tsx";
@@ -18,12 +21,13 @@ import { Leaderboard } from "./ui/screens/Leaderboard.tsx";
 import { ProfilePanel } from "./ui/ProfilePanel.tsx";
 import { IconBtn, SettingsModal, portraitFor } from "./ui/hud.tsx";
 import { useRating } from "./rating/useRating.ts";
+import { linkGuest } from "./chain/guest.ts";
 import { matchBot, rankFor, type BotId } from "./rating/elo.ts";
 import { RankedMatch } from "./chain/rankedMatch.ts";
 import { Debrief, computeStars, type DebriefData } from "./ui/screens/Debrief.tsx";
 import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
 import { useSession } from "./chain/session.tsx";
-import { txLink, warmUpServices } from "./chain/config.ts";
+import { chainReady, txLink, warmUpServices } from "./chain/config.ts";
 import { shortAddress } from "./chain/identity.ts";
 import { humanError } from "./errors.ts";
 
@@ -59,7 +63,16 @@ export function App() {
   const [installMessage, setInstallMessage] = useState<string | null>(null);
   const [installed, setInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches);
   const myName = (save.profile.name && save.profile.name !== "Guest" ? save.profile.name : session.email?.split("@")[0] ?? "Player").split(/\s+/)[0]!.slice(0, 10);
+  /** The leaderboard shows a chosen name, or else a short address. */
+  const publicName = myName === "Commander" || myName === "Guest" ? undefined : myName;
   const rating = useRating(session.address, myName);
+  const refreshRating = rating.refresh;
+  // a guest who signs in keeps their matches: link them onchain
+  useEffect(() => {
+    if (session.address && chainReady()) void linkGuest(session.address).catch((e) => console.error("Could not link the guest matches", e));
+  }, [session.address]);
+  // a forfeit is recorded while the player is already leaving, so reread on the way back
+  useEffect(() => { if (screen === "home" || screen === "leaderboard") void refreshRating(); }, [screen, refreshRating]);
   const lastTrackedScreen = useRef<Screen | null>(null);
   useEffect(() => {
     const onBeforeInstall = (event: Event) => {
@@ -128,19 +141,33 @@ export function App() {
     return () => window.removeEventListener("pointerdown", start);
   }, []);
 
+  const perks = perksFor(save.career?.xp ?? 0);
+  useEffect(() => { document.body.dataset.table = perks.table; }, [perks.table]);
+
+  const [festiveOff, setFestiveOff] = useState(xmasOff);
+  const festive = xmasInSeason() && !festiveOff;
+  useEffect(() => { document.body.toggleAttribute("data-xmas", festive); }, [festive]);
+
   const randSeed = () => (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
   const toggleAnalytics = () => setAnalyticsOn(setAnalyticsEnabled(!analyticsOn));
 
   // ---------- normal mode ----------
   const startNormal = (m: MissionId) => {
     trackEvent("battle_start", { mode: "normal", mission_id: m });
+    // All five missions are on the contract now: they are played onchain, without perks, gifts or orders
+    const onchain = chainReady();
     setCtx({
       mode: "normal",
+      tutorial: !save.career?.xp,
       snapshot: [],
-      config: {
+      remote: onchain ? new RankedMatch(session, { ranked: false, guest: !session.address, name: publicName, mission: m }) : undefined,
+      config: onchain ? { mission: m, profile: MISSIONS[m].profile, upgrades: [], roster: [], seed: randSeed() } : {
         mission: m,
         profile: MISSIONS[m].profile,
-        upgrades: [],
+        upgrades: perks.vets ? ["vets"] : [],
+        gifts: festive,
+        cp: perks.cp,
+        peek: perks.peek,
         roster: [],
         seed: randSeed(),
       },
@@ -157,7 +184,7 @@ export function App() {
     setCtx({
       mode: "ranked",
       bot,
-      remote: new RankedMatch(session),
+      remote: new RankedMatch(session, { ranked: true, name: publicName }),
       snapshot: [],
       config: { mission: "coastline", profile: bot.id, upgrades: [], roster: [], seed: randSeed() },
     });
@@ -165,13 +192,14 @@ export function App() {
     setScreen("battle");
   };
   /** Record a finished ranked match and show the result on the debrief. */
-  const settleRanked = (victory: boolean, bot: { id: string; name: string; rating: number }, ref: string) => {
+  const settleRanked = (bot: { name: string }) => {
     const before = rating.player?.rating ?? 1000;
-    void rating.settle(bot, victory ? "win" : "loss", ref).then((out) => {
-      if (!out) return;
+    // the contract has already rated the match: read what it wrote
+    void rating.refresh().then((p) => {
+      if (!p) return;
       setDebrief((d) => d && ({
         ...d,
-        rating: { before, after: out.match.after, delta: out.match.delta, opponent: bot.name, promoted: rankFor(out.match.after).min > rankFor(before).min ? rankFor(out.match.after).name : null },
+        rating: { before, after: p.rating, delta: p.rating - before, opponent: bot.name, promoted: rankFor(p.rating).min > rankFor(before).min ? rankFor(p.rating).name : null },
       }));
     });
   };
@@ -199,14 +227,20 @@ export function App() {
       }));
       setCtx({
         mode: "challenge",
+        tutorial: !save.career?.xp,
         node: id,
         snapshot: roster.map((u) => ({ ...u })),
         config: {
           mission: n.mission,
           profile: MISSIONS[n.mission].profile,
-          upgrades: [...c.ups],
+          upgrades: perks.vets ? [...c.ups, "vets"] : [...c.ups],
+          gifts: festive,
+          cp: perks.cp,
+          peek: perks.peek,
           roster,
           seed: (c.seed + c.done.length * 7919) >>> 0,
+          limit: TURN_LIMITS[n.mission],
+          short: n.mission === "coastline" && c.done.length === 0,
           recon: c.reconPending,
           clearHazards: c.clearPending,
         },
@@ -272,8 +306,18 @@ export function App() {
     const fell = state.lost.filter((p) => p.side === 1).length;
     const victory = out.victory;
     setIsFinalNode(!!ctx?.node && nodeById(ctx.node).final === true && victory);
-    if (ctx?.mode === "ranked" && ctx.bot) settleRanked(victory, ctx.bot, txHash ?? `${ctx.config.seed.toString(36)}-${Date.now().toString(36)}`);
+    if (ctx?.mode === "ranked" && ctx.bot) settleRanked(ctx.bot);
+    const PLACES: Record<string, string> = { coastline: "Coastline", railyard: "Rail Yard", nightstorm: "Night Storm", extraction: "Extraction", enemycommand: "Enemy Command" };
+    const nextIds = ctx?.mode === "challenge" && ctx.node ? EDGES[ctx.node] ?? [] : [];
+    const xp = xpForBattle({ victory, stars, mode: ctx?.mode ?? "normal", final: !!ctx?.node && nodeById(ctx.node).final === true });
+    const xpBefore = save.career?.xp ?? 0;
+    update((d) => ({ ...d, career: { xp: (d.career?.xp ?? 0) + xp.total } }));
     setDebrief({
+      career: { before: xpBefore, after: xpBefore + xp.total, lines: xp.lines },
+      place: PLACES[state.mission],
+      log: out.log,
+      unlocked: newUnlocks(xpBefore, xpBefore + xp.total),
+      next: victory && nextIds.length ? nextIds.map((id) => nodeById(id).name).join(" or ") : undefined,
       victory,
       turns: out.turns,
       officersLost,
@@ -344,6 +388,7 @@ export function App() {
   const redeploy = () => {
     if (!ctx) return;
     if (ctx.mode === "ranked") { startRanked(); return; }
+    if (ctx.mode === "normal") { startNormal(ctx.config.mission); return; }
     setCtx({ ...ctx, config: { ...ctx.config, roster: ctx.snapshot, seed: randSeed() } });
     setBattleKey((k) => k + 1);
     setScreen("battle");
@@ -365,11 +410,8 @@ export function App() {
     if (ctx.mode === "challenge") redeploy();
     else startNormal(ctx.config.mission);
   };
-  /** Exit mid-battle. A ranked game left after Deploy counts as a loss. */
-  const exitBattle = (started: boolean) => {
-    if (ctx?.mode === "ranked" && ctx.bot && started) {
-      void rating.settle(ctx.bot, "loss", `${ctx.config.seed.toString(36)}-${Date.now().toString(36)}`);
-    }
+  /** Exit mid-battle. The contract counts a ranked game left after Deploy as a loss. */
+  const exitBattle = (_started: boolean) => {
     retreat();
   };
   const settingsProps = {
@@ -408,12 +450,17 @@ export function App() {
         />
       )}
 
+      {screen === "home" && xmasInSeason() && (
+        <button className="xmas-toggle" onClick={() => { setXmasOff(!festiveOff); setFestiveOff(!festiveOff); }}>Holiday theme: {festiveOff ? "off" : "on"}</button>
+      )}
       {screen === "home" && (
         <Home
           name={myName}
           portrait={portraitFor(myName, "")}
           address={session.address}
           rating={rating.player?.rating ?? null}
+          career={careerFor(save.career?.xp ?? 0)}
+          campaign={{ started: !!save.campaign, cleared: save.campaign?.done.length ?? 0, stars: Object.values(save.campaign?.stars ?? {}).reduce((a, b) => a + b, 0), next: save.campaign ? availableNodes(save.campaign.pos, save.campaign.done).map((id) => nodeById(id).name).join(" or ") : "" }}
           onRanked={() => setScreen("ranked-setup")}
           onProfile={() => setProfileOpen(true)}
           onSettings={() => setSettingsOpen(true)}
@@ -494,6 +541,7 @@ export function App() {
           onRedeploy={redeploy}
           onRetreat={retreat}
           guest={!session.address}
+          onSignIn={() => { setCtx(null); setScreen("login"); }}
         />
       )}
     </>

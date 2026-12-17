@@ -83,7 +83,9 @@ Play is gasless. A session key signs moves and a gateway pays the fees, so there
 
 Ratings
 
-All rating maths is integer-only (src/rating/elo.ts), using a lookup table for expected scores in basis points. That means the browser, the match server and a Cairo contract all produce the same number to the point. Ratings are stored behind one interface (RatingBackend), with a local backend and a Firestore backend today. The contract design is in docs/RATING_CONTRACT.md: the on-chain version verifies the match was settled, replays the integer rule and writes the row.
+Ratings are written by the game contract; the app reads them, and the leaderboard, from the match server, which indexes the contract's events. Battles in all five missions, guest or signed in, are recorded on Starknet without moving rating.
+
+All rating maths is integer-only (src/rating/elo.ts), using a lookup table for expected scores in basis points. That means the browser, the match server and a Cairo contract all produce the same number to the point.
 
 The interface
 
@@ -134,7 +136,7 @@ Constants shared with the contract
 
 Board 48 tiles (8 by 6), blocked {16, 23, 24, 31}, your zone 32 to 47 with the HQ on 40 to 47, army of 16 cards, ranks HQ 0, Spy 1, Scout 2, Miner 3, General 8, Marshal 10, and a Spy striking first beats a Marshal or General.
 
-Enforced offline only (the contract cannot check these yet): tower {19, 20, 27, 28}, extraction 17 to 22, airdrop 40 to 47, depots 2 of 3, orders 2, 3 and 4 CP, rain 2 rounds in 4, and upgrades. Only the Coastline rules, without Tactical Orders, run on-chain today.
+Enforced offline only (the contract cannot check these yet): airdrop 40 to 47, orders 2, 3 and 4 CP, and upgrades. All five missions run on-chain today, without Tactical Orders: Coastline, Rail yard (the tower and 5 Control), Enemy command (2 of 3 depots), Extraction (the first General to the line, 17 to 22) and Night storm (rain 2 rounds in 4). The campaign stays in the browser until Tactical Orders are on-chain.
 
 Status
 

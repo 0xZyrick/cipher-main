@@ -4,11 +4,11 @@ import { Brass } from "./components.tsx";
 import { Modal } from "./hud.tsx";
 import { Insignia } from "./insignia.tsx";
 import { rankProgress } from "../rating/elo.ts";
-import { ratings, type MatchRecord, type PlayerRating } from "../rating/store.ts";
+import { fetchProfile, type MatchRecord, type PlayerRating } from "../rating/store.ts";
 
 export function ProfilePanel({ player, portrait, onClose }: { player: PlayerRating; portrait: string; onClose: () => void }) {
   const [hist, setHist] = useState<MatchRecord[]>([]);
-  useEffect(() => { void ratings().then((b) => b.history(player.id, 8)).then(setHist); }, [player.id, player.rating]);
+  useEffect(() => { void fetchProfile(player.id, player.name).then((p) => setHist(p.history)).catch((e) => console.error("Could not load match history", e)); }, [player.id, player.rating]);
   const p = rankProgress(player.rating);
   return (
     <Modal title="Cipher Command Profile" onClose={onClose}>

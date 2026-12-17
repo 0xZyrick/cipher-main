@@ -1,7 +1,7 @@
 // The browser half of one match: commits the army, plays through the match server, answers its reveals,
 // and produces the settle_match calldata. Mirrors server/test/player.ts, which is tested against the real server.
 import {
-  ARMY, COLS, HQ, PIECES, apply, armyRoot, legalMoves, onBackRow, poseidon, startTile,
+  ARMY, COLS, EXTRACTION, HQ, PIECES, apply, armyRoot, legalMoves, onBackRow, poseidon, raining, startTile, vipIndex,
   type Army, type Board, type Move,
 } from "./engine.ts";
 
@@ -10,10 +10,12 @@ const leaf = (i: number, rank: number, salt: string) => hx(poseidon([i, rank, sa
 
 export interface MCell { side: 1 | 2; rank: number; kills: number; idx: number }
 export interface Reveal { index: number; rank: number; salt: string }
-export interface Step { events: GameEvent[]; over: { winner: 1 | 2 } | null; stalled: boolean }
+export interface Step { events: GameEvent[]; over: { winner: 1 | 2; reason?: string } | null; stalled: boolean }
 export type GameEvent =
   | { type: "move"; by: 1 | 2; from: number; to: number; piece?: Reveal }
   | { type: "clash"; by: 1 | 2; from: number; to: number; attacker: Reveal; defender: Reveal; result: "a" | "d" | "both" }
+  | { type: "hold"; by: 1 | 2; control: number }
+  | { type: "wreck"; by: 1 | 2; wrecked: number }
   | { type: "spot" | "over" | "stalled"; [k: string]: unknown };
 
 const randomSalt = () => hx("0x" + Array.from(crypto.getRandomValues(new Uint8Array(31)), (b) => b.toString(16).padStart(2, "0")).join(""));
@@ -34,7 +36,7 @@ export function randomRanks(): number[] {
   return ranks;
 }
 
-export interface Deps { matchUrl: string; token: () => Promise<string | null>; address: string }
+export interface Deps { matchUrl: string; token: () => Promise<string | null>; address: string; guest?: boolean; name?: string; layout?: number; mission?: number }
 
 export class OnchainGame {
   army: Army;
@@ -47,8 +49,13 @@ export class OnchainGame {
   botLeaves: string[] = [];
   signature = { r: "", s: "" };
   matchId = 0;
+  /** Board and terms, as signed by the server. */
+  layout = 0;
+  /** 0 Coastline, 1 Rail yard, 2 Enemy command, 3 Extraction, 4 Night storm: which rules the contract replays the game with. */
+  mission = 0;
+  bot = 0;
 
-  constructor(private readonly d: Deps, ranks: number[]) {
+  constructor(private readonly d: Deps, ranks: number[], readonly ranked = false) {
     this.army = { ranks, salts: ranks.map(() => randomSalt()) };
     for (let i = 0; i < PIECES; i++) {
       this.mirror[startTile(1, i)] = { side: 1, rank: ranks[i]!, kills: 0, idx: i };
@@ -74,22 +81,24 @@ export class OnchainGame {
   /** Step 1: commit the army; the server answers with its own signed commitment. */
   async create(): Promise<void> {
     const leaves = this.army.ranks.map((r, i) => leaf(i, r, this.army.salts[i]!));
-    const r = await this.call<{ token: string; botRoot: string; botLeaves: string[]; signature: { r: string; s: string } }>(
-      "POST", "/v1/matches", { address: this.d.address, playerRoot: this.playerRoot, playerLeaves: leaves }, true,
+    const r = await this.call<{ token: string; layout: number; mission?: number; bot: number; botRoot: string; botLeaves: string[]; signature: { r: string; s: string } }>(
+      "POST", "/v1/matches", { address: this.d.address, playerRoot: this.playerRoot, playerLeaves: leaves, ranked: this.ranked,
+        ...(this.d.layout === undefined ? {} : { layout: this.d.layout }), ...(this.d.mission ? { mission: this.d.mission } : {}), ...(this.d.mission === EXTRACTION ? { vip: vipIndex(this.army.ranks) } : {}), ...(this.d.guest ? { guest: true } : {}), ...(this.d.name ? { name: this.d.name } : {}) }, !this.d.guest,
     );
     if (hx(poseidon(r.botLeaves)) !== hx(r.botRoot)) throw new Error("The server's army commitment does not add up. Do not play this match.");
-    this.token = r.token; this.botRoot = r.botRoot; this.botLeaves = r.botLeaves; this.signature = r.signature;
+    this.token = r.token; this.layout = r.layout; this.mission = r.mission ?? 0; this.bot = r.bot; this.botRoot = r.botRoot; this.botLeaves = r.botLeaves; this.signature = r.signature;
   }
 
   /** The calldata for start_match. */
-  startCalldata(): string[] { return [this.playerRoot, this.botRoot, this.signature.r, this.signature.s]; }
+  startCalldata(): string[] { return [this.playerRoot, this.botRoot, String(this.layout), String(this.mission), this.ranked ? "1" : "0", String(this.bot), this.signature.r, this.signature.s]; }
 
   async started(matchId: number): Promise<void> {
     await this.call("POST", `/v1/matches/${this.token}/started`, { matchId });
     this.matchId = matchId;
   }
 
-  legal(): Move[] { return legalMoves(this.mirror as Board, 1); }
+  /** Your legal moves right now. In Night storm a Scout is grounded on the rainy rounds. */
+  legal(): Move[] { return legalMoves(this.mirror as Board, 1, this.layout, raining(this.mission, this.moves.length)); }
 
   private learn(p: Reveal) {
     if (leaf(p.index, p.rank, p.salt) !== this.botLeaves[p.index]) throw new Error("The server showed an enemy card that does not match its commitment. Do not trust this match.");

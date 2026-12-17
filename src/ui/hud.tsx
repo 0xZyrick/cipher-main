@@ -128,7 +128,7 @@ export function ProfileTag({ name, art, active, cp, tone }: { name: string; art:
 }
 
 /** Home, top left: your portrait from the match table, name, insignia, points and the bar to the next rank. Opens the command profile. */
-export function ProfileCard({ name, portrait, rating, onClick }: { name: string; portrait: string; rating: number | null; onClick: () => void }) {
+export function ProfileCard({ name, portrait, rating, career, onClick }: { name: string; portrait: string; rating: number | null; career?: { level: number; title: string; pct: number }; onClick: () => void }) {
   const p = rankProgress(rating ?? 0);
   return (
     <button className="pcard" onClick={onClick} title="Profile">
@@ -137,6 +137,7 @@ export function ProfileCard({ name, portrait, rating, onClick }: { name: string;
         <b className="pcard-name">{name}</b>
         <span className="pcard-rank"><Insignia rank={p.rank.id} size={26} /><b>{rating === null ? "—" : rating.toLocaleString("en-US")}</b></span>
         <span className="hb-bar"><i style={{ width: `${rating === null ? 0 : Math.round(p.fraction * 100)}%` }} /></span>
+        {career && <span className="pcard-career"><b>LV {career.level}</b><em>{career.title}</em><span className="hb-bar xp"><i style={{ width: `${Math.round(career.pct * 100)}%` }} /></span></span>}
       </span>
     </button>
   );

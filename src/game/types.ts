@@ -27,6 +27,7 @@ export type EventType =
   | "hold" // tower held at end of a turn
   | "order" // tactical order used
   | "spot" // a card was revealed to you (intercept / traits)
+  | "gift" // a Christmas gift opened
   | "rain" // rain state changed
   | "reveal" // board reveal at battle end
   | "win" | "lose";
@@ -49,6 +50,7 @@ export interface LogLine {
   d: Rank;
   msg: string;
   mine: boolean;
+  r?: "a" | "d" | "both";
 }
 
 export interface BattleState {
@@ -75,6 +77,9 @@ export interface BattleState {
   seq: number; // piece id counter
   reconPeek: number[]; // tiles to transiently reveal at battle start (Recon Post)
   intelNote: string; // generated defeat intel for the dossier
+  limit?: number;
+  short?: boolean;
+  gifts?: number[];
   officersLost: boolean; // marshal or general lost (star 2)
 }
 
@@ -84,6 +89,11 @@ export interface BattleConfig {
   upgrades: UpgradeId[];
   roster: RosterUnit[]; // surviving units carried into this battle
   seed: number;
+  limit?: number; // campaign: lose if the objective is not met in this many turns
+  short?: boolean; // campaign opener: front rows start in contact
+  cp?: number; // unlocked starting CP
+  peek?: number; // unlocked opening peek
+  gifts?: boolean; // Christmas: two gifts in no man's land
   recon?: boolean; // Recon Post perk: peek 4 enemy cards at battle start
   clearHazards?: boolean; // Recon Post perk: remove one hazard tile
 }

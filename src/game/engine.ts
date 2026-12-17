@@ -24,7 +24,7 @@ export function createBattle(cfg: BattleConfig): BattleState {
     board: Array(TILES).fill(null),
     phase: "deploy",
     turn: 1,
-    cp: cfg.upgrades.includes("signals") ? 3 : 0,
+    cp: Math.max(cfg.upgrades.includes("signals") ? 3 : 0, cfg.cp ?? 0),
     control: [0, 0],
     depotsWrecked: 0,
     turns: 0,
@@ -45,6 +45,9 @@ export function createBattle(cfg: BattleConfig): BattleState {
     reconPeek: [],
     intelNote: "",
     officersLost: false,
+    gifts: cfg.gifts ? [] : undefined,
+    limit: cfg.limit,
+    short: cfg.short,
   };
 
   if (cfg.clearHazards && s.hazards.length) s.hazards.splice(nextInt(s, s.hazards.length), 1);
@@ -82,9 +85,9 @@ export function createBattle(cfg: BattleConfig): BattleState {
     }
   }
   // Recon Post: 4 random enemy cards revealed transiently at battle start
-  if (cfg.recon) {
+  if (cfg.recon || cfg.peek) {
     const foeTiles = s.board.map((p, i) => (p && p.side === 0 ? i : -1)).filter((i) => i >= 0);
-    s.reconPeek = shuffle(s, foeTiles).slice(0, 4);
+    s.reconPeek = shuffle(s, foeTiles).slice(0, cfg.recon ? 4 : cfg.peek);
   }
   return s;
 }
@@ -117,6 +120,23 @@ export function lockFormations(s: BattleState): BattleEvent[] {
   if (s.phase !== "deploy") return ev;
   s.phase = "battle";
   s.turn = 1;
+  if (s.short) {
+    // both front rows step forward, so the first clash is on turn one
+    for (let c = 0; c < BOARD_W; c++) {
+      for (const [from, to] of [[HOME_START + c, HOME_START - BOARD_W + c], [BOARD_W + c, 2 * BOARD_W + c]] as const) {
+        if (s.board[from] && !s.board[to] && !s.hazards.includes(to)) {
+          s.board[to] = s.board[from];
+          s.board[from] = null;
+        }
+      }
+    }
+  }
+  // placed after any opening advance, so a gift never sits under a card
+  if (s.gifts) {
+    const free = [];
+    for (let i = 2 * BOARD_W; i < HOME_START; i++) if (!s.board[i] && !s.hazards.includes(i)) free.push(i);
+    s.gifts = shuffle(s, free).slice(0, 2);
+  }
   ev.push({ type: "deploy" });
   return ev;
 }
@@ -159,6 +179,18 @@ function spotReveal(s: BattleState, a: Piece, to: number, ev: BattleEvent[]): vo
   }
 }
 
+/** Christmas: first card onto a gift opens it. Yours pays 2 CP and shows an enemy card; the enemy's just takes it. */
+function openGift(s: BattleState, to: number, side: Side, ev: BattleEvent[]): void {
+  if (!s.gifts?.includes(to)) return;
+  s.gifts = s.gifts.filter((i) => i !== to);
+  if (side === 1) {
+    s.cp += 2;
+    const hidden = s.board.map((p, i) => (p && p.side === 0 && !p.seen ? i : -1)).filter((i) => i >= 0);
+    if (hidden.length) ev.push({ type: "spot", to: hidden[nextInt(s, hidden.length)]! });
+  }
+  ev.push({ type: "gift", side, to });
+}
+
 /** One piece action (move or full clash), mutating state and pushing events. */
 function act(s: BattleState, from: number, to: number, ev: BattleEvent[]): void {
   const a = s.board[from]!;
@@ -175,6 +207,7 @@ function act(s: BattleState, from: number, to: number, ev: BattleEvent[]): void 
     s.board[to] = a;
     ev.push({ type: "move", from, to, side: a.side });
     spotReveal(s, a, to, ev);
+    openGift(s, to, a.side, ev);
     return;
   }
 
@@ -192,7 +225,7 @@ function act(s: BattleState, from: number, to: number, ev: BattleEvent[]): void 
   s.board[to] = outcome.result === "a" ? a : outcome.result === "d" ? d : null;
   if (outcome.result !== "d") s.lost.push(d);
   if (outcome.result !== "a") s.lost.push(a);
-  s.log.unshift({ a: a.t, d: d.t, msg: outcome.msg, mine: a.side === 1 });
+  s.log.unshift({ a: a.t, d: d.t, msg: outcome.msg, mine: a.side === 1, r: outcome.result });
   buildIntelNote(s, a, d, to, aWasHidden);
   checkOfficerLoss(s);
 
@@ -252,6 +285,7 @@ export function tryMove(s: BattleState, from: number, to: number): BattleEvent[]
   // end-of-round bookkeeping
   if (s.smoke && --s.smoke.n <= 0) s.smoke = null;
   s.turns += 1;
+  if (!s.over && s.limit && s.turns >= s.limit) endGame(s, "defeat", "Out of time", ev);
   const raining = s.mission === "nightstorm" && s.turns % 4 >= 2;
   if (raining !== s.rain) {
     s.rain = raining;

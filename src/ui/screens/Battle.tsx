@@ -8,7 +8,7 @@ import {
 } from "../../game/engine.ts";
 import { legalMoves } from "../../game/board.ts";
 import { EXT_BAND, HOME_START, ORDER_COST, TOWER } from "../../game/board.ts";
-import { MISSIONS } from "../../game/missions.ts";
+import { COMMANDERS, MISSIONS } from "../../game/missions.ts";
 import { BOARD_W, RANK_NAME } from "../../game/ranks.ts";
 import { sound } from "../../audio/sound.ts";
 import { Brass, CardFace, LoadingStatus } from "../components.tsx";
@@ -64,7 +64,7 @@ function Frontline() {
   );
 }
 
-export function Battle({ config, onEnd, hud, remote }: {
+export function Battle({ config, onEnd, hud, remote, tutorial }: {
   config: BattleConfig;
   onEnd: (outcome: ReturnType<typeof battleOutcome>, state: BattleState, txHash?: string) => void;
   /** Ranked: the same table, with the enemy and the result on Starknet. */
@@ -99,6 +99,17 @@ export function Battle({ config, onEnd, hud, remote }: {
   const [starting, setStarting] = useState(false);
   const [settleError, setSettleError] = useState<string | null>(null);
   const boardRef = useRef<HTMLElement>(null);
+  const [reveal, setReveal] = useState(false);
+  const [say, setSay] = useState("");
+  // first-battle coaching: one line at a time, each at the moment it matters
+  const firstClash = useRef<number | null>(null);
+  const cpTip = useRef<"waiting" | "showing" | "done">("waiting");
+  const foe = remote ? null : COMMANDERS[s.profile];
+  useEffect(() => {
+    if (!say) return;
+    const t = setTimeout(() => setSay(""), 3200);
+    return () => clearTimeout(t);
+  }, [say]);
   const endedRef = useRef(false);
 
   const meta = MISSIONS[s.mission];
@@ -212,7 +223,7 @@ export function Battle({ config, onEnd, hud, remote }: {
       try {
         await remote.start(s, setStatus);
       } catch (e) {
-        console.error("Could not start the ranked match", e);
+        console.error("Could not start the onchain match", e);
         setHint(humanError(e));
         return;
       } finally {
@@ -226,6 +237,7 @@ export function Battle({ config, onEnd, hud, remote }: {
     setSel(null);
     setInspect(null);
     sound.play("attack");
+    if (foe) setSay(foe.open);
     setHint("");
     setDealing(true);
     setTimeout(() => setDealing(false), 1700);
@@ -332,14 +344,28 @@ export function Battle({ config, onEnd, hud, remote }: {
     setShake(true);
     setTimeout(() => setShake(false), 320);
 
-    // reveal: big flips, then a pause to read
+    // the reveal moment: the table goes dark, both cards rise, one beat of silence, then they turn
+    const hidden = !aSeen || !dSeen;
+    if (hidden) {
+      setReveal(true);
+      await Promise.all([scaleTo(ga, 1.3, 300), scaleTo(gd, 1.3, 300)]);
+      await wait(450);
+      sound.play("stamp");
+    }
     const reveal: Promise<void>[] = [];
     if (!aSeen) reveal.push(flip(ga, face(A, true)));
     else reveal.push(scaleTo(ga, 1.12, 260));
     if (!dSeen) reveal.push(flip(gd, face(D, true)));
     else reveal.push(scaleTo(gd, 1.12, 260));
     await Promise.all(reveal);
-    const tag = verdict(e.msg!, contact, tb);
+    const special = bomb ? (e.result === "a" ? "Bomb defused" : "BOOM. It was a bomb")
+      : A.t === "spy" && e.result === "a" && (D.t === "marshal" || D.t === "general") ? "Spy strike" : "";
+    if (special) {
+      sound.play("boomlow");
+      setShake(true);
+      setTimeout(() => setShake(false), 320);
+    }
+    const tag = verdict(special || e.msg!, contact, tb);
 
     // both fighters also stand beside the board: theirs on the left, yours on the right
     const table = boxOf(boardRef.current)!;
@@ -364,6 +390,10 @@ export function Battle({ config, onEnd, hud, remote }: {
     if (e.result === "a" || e.result === "both") breaking.push(destroy(sd, { blast: 1.1, fire: !(bomb && e.result === "a") }));
     if (bomb && e.result === "d") scorch(tb); // the bomb itself stays, blackened
     await Promise.all(breaking);
+    setReveal(false);
+    const fallen = [e.result !== "a" ? A : null, e.result !== "d" ? D : null]
+      .find((p) => p && (p.t === "marshal" || p.t === "general"));
+    if (foe && fallen) setSay(fallen.side === 0 ? foe.hurt : foe.gloat);
 
     // the winner takes the square; enemy cards flip back down
     const winnerGhost = e.result === "a" ? ga : e.result === "d" ? gd : null;
@@ -447,6 +477,10 @@ export function Battle({ config, onEnd, hud, remote }: {
       } else if (e.type === "spot") {
         peek([s.board[e.to!]]);
         setHint("Recon: a card is revealed");
+      } else if (e.type === "gift") {
+        sound.play("stamp");
+        setHint(e.side === 1 ? "Gift opened: +2 CP and an enemy card shown" : "The enemy took a gift");
+        await wait(1100);
       } else if (e.type === "rain") {
         setHint(e.raining ? "Rain: Scouts grounded" : "Clear: Scouts run");
         await wait(600);
@@ -546,7 +580,7 @@ export function Battle({ config, onEnd, hud, remote }: {
   );
   const modals = (
     <>
-      {settingsOpen && <SettingsModal {...hud.settings} onRestart={hud.ranked ? undefined : () => { setSettingsOpen(false); setConfirm(null); hud.onRestart(); }} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsModal {...hud.settings} onRestart={hud.ranked || remote ? undefined : () => { setSettingsOpen(false); setConfirm(null); hud.onRestart(); }} onClose={() => setSettingsOpen(false)} />}
       {settleError && (
         <ConfirmModal
           title="The result is not recorded yet"
@@ -617,23 +651,31 @@ export function Battle({ config, onEnd, hud, remote }: {
     );
   }
 
+  if (s.log.length && firstClash.current === null) firstClash.current = s.turns;
+  if (cpTip.current === "waiting" && s.cp >= ORDER_COST.intel) cpTip.current = "showing";
+  else if (cpTip.current === "showing" && s.cp < ORDER_COST.intel) cpTip.current = "done";
+  const tip = !tutorial || remote || over ? ""
+    : cpTip.current === "showing" ? "You have 2 CP. Open your orders and use Intercept to see a card without risking yours."
+    : firstClash.current === null ? "Their cards are hidden. Attack one to find out what it is."
+    : s.turns - firstClash.current < 2 ? "That clash revealed a card. Remember it." : "";
+
   // ---------- battle ----------
   const crateTiles = s.hazards;
   return (
-    <div className={`screen wide table-battle cmd${shake ? " shake" : ""}`} id="battle-screen">
+    <div className={`screen wide table-battle cmd${shake ? " shake" : ""}${reveal ? " reveal" : ""}`} id="battle-screen">
       <div className="scene-wood" aria-hidden="true" />
       <div className="scene-vignette" aria-hidden="true" />
 
       <div className="hud-top">
         <div className="mission-chip">
           <b>{meta.name}</b>
-          <span>Turn {s.turns + 1}</span>
+          <span>Turn {s.turns + 1}{s.limit ? ` of ${s.limit}` : ""}</span>
           {status && <span>{status}</span>}
         </div>
         {hudRight}
       </div>
 
-      <ProfileTag tone="foe" name={bot.name} art={`/assets/profile_${bot.id}.webp`} active={foeActive} />
+      <ProfileTag tone="foe" name={foe?.name ?? bot.name} art={`/assets/profile_${bot.id}.webp`} active={foeActive} />
 
       {!remote && <div className={`orders${railOpen ? " open" : ""}`}>
         <button className="orders-toggle" aria-label={railOpen ? "Collapse orders" : "Expand orders"} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
@@ -656,7 +698,7 @@ export function Battle({ config, onEnd, hud, remote }: {
             }}
           >
             <img src={`/assets/order_${o}.webp`} alt="" aria-hidden="true" />
-            <span className="ord-txt"><b>{ORDER_INFO[o].name}</b></span>
+            <span className="ord-txt"><b>{ORDER_INFO[o].name}</b><small>{ORDER_INFO[o].text}</small></span>
             <em>{ORDER_COST[o]}</em>
           </button>
         ))}
@@ -695,6 +737,7 @@ export function Battle({ config, onEnd, hud, remote }: {
                 s.smoke?.i === i ? " smoke" : "",
                 p && p.vip && s.mission === "extraction" ? " vip" : "",
                 p && p.k ? " vet" : "",
+                !p && s.gifts?.includes(i) ? " gift" : "",
               ].filter(Boolean).join(" ");
               return (
                 <CardFace
@@ -719,6 +762,8 @@ export function Battle({ config, onEnd, hud, remote }: {
           </section>
           <Frontline />
         </div>
+        {say && foe && <p className="foe-say" aria-live="polite"><b>{foe.name}</b> {say}</p>}
+        {tip && <p className="coach" aria-live="polite">{tip}</p>}
         {(status0 || hint) && <p id="hint">{status0 || hint}</p>}
       </div>
 
