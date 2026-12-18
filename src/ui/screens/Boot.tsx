@@ -55,7 +55,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
         <img className="boot-mark zy" src={MARKS[0]} alt="Zyrick Studio" decoding="sync" draggable={false} />
         <img className="boot-mark wp" src={MARKS[1]} alt="Wippo" decoding="sync" draggable={false} />
       </div>
-      <div className="boot-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
+      <div className="boot-load" aria-hidden="true"><span>Loading the battlefield…</span><div className="boot-bar"><i style={{ width: `${pct}%` }} /></div><b>{pct}%</b></div>
       <PoweredBy className="boot-powered" />
     </div>
   );

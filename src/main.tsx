@@ -11,6 +11,8 @@ import "./styles/table.css";
 import "./styles/command.css";
 import "./styles/final.css";
 import "./styles/hub.css";
+import "./styles/clash.css";
+import "./styles/v9.css";
 
 document.addEventListener("contextmenu", (event) => event.preventDefault(), true);
 document.addEventListener("dragstart", (event) => {

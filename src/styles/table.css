@@ -27,7 +27,7 @@
 .table-battle .prop-lantern { left: 1.5vw; bottom: 2vh; width: clamp(54px, 6.2vw, 96px); }
 .table-battle .prop-tags { left: 9vw; bottom: 3vh; right: auto; width: clamp(80px, 9vw, 140px); transform: rotate(-8deg); }
 .deck { position: absolute; z-index: 3; width: clamp(54px, 5.4vw, 84px); aspect-ratio: 3 / 4; pointer-events: none; }
-.deck i { position: absolute; inset: 0; background: url("/assets/card_back.webp") center / cover; border-radius: 5px; box-shadow: 1px 1px 0 #3a2a14, 3px 6px 7px #000a, 7px 12px 16px #0007; }
+.deck i { position: absolute; inset: 0; background: url("/assets/army/card_back.webp") center / cover; border-radius: 5px; box-shadow: 1px 1px 0 #3a2a14, 3px 6px 7px #000a, 7px 12px 16px #0007; }
 .deck i:nth-child(2) { transform: translate(-2px, -3px) rotate(-1.5deg); }
 .deck i:nth-child(3) { transform: translate(-4px, -6px) rotate(1deg); }
 .deck-enemy { top: 62px; right: 2.2vw; }

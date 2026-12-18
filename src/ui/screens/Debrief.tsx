@@ -3,7 +3,6 @@
 import { Replay } from "./Replay.tsx";
 import type { LogLine } from "../../game/types.ts";
 import { useEffect, useState } from "react";
-import { ready } from "../preload.ts";
 import { battleOutcome } from "../../game/engine.ts";
 import { sound } from "../../audio/sound.ts";
 import type { BattleState } from "../../game/types.ts";
@@ -58,37 +57,33 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
     : place ? `${place} LOST` : "DEFEAT";
   const sub = `${data.turns} turns · ${data.captured} taken · ${data.fell} lost`;
 
-  // the paper is only dropped once its art is fully decoded
-  const art = `/assets/paper_${data.victory ? "victory" : "defeat"}.webp`;
-  const [artReady, setArtReady] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void ready(art).then(() => live && setArtReady(true));
-    return () => { live = false; };
-  }, [art]);
-
-  // the paper lands, the headline is stamped, then each earned medal is stamped in turn
-  useEffect(() => {
-    if (!artReady) return;
-    const times = [560, 900, ...Array.from({ length: stars }, (_, i) => 1150 + i * 220)];
-    const ids = times.map((t) => window.setTimeout(() => sound.play("stamp"), t));
-    return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [stars, artReady]);
+  useEffect(() => { sound.play("stamp"); }, []);
 
   const [replay, setReplay] = useState(false);
+  const [report, setReport] = useState(false);
   return (
     <div id="debrief-screen">
       {replay && data.log && <Replay log={data.log} onClose={() => setReplay(false)} />}
       <div className="scene-wood" aria-hidden="true" />
       <div className="scene-vignette" aria-hidden="true" />
-      {artReady && <div className={`paper-debrief ${data.victory ? "victory" : "defeat"}`}>
+      {!report && (
+        <div className="result-pop">
+          <div className={`rp-banner ${data.victory ? "win" : "lose"}`}>
+            <img src={`/assets/ui/${data.victory ? "victory" : "failure"}.webp`} alt="" />
+            <h1>{data.victory ? "Victory" : "Defeat"}</h1>
+          </div>
+          <p>{data.reason}</p>
+          <Brass kind="big" onClick={() => setReport(true)}>See battle report</Brass>
+        </div>
+      )}
+      {report && <div className="report-card">
         <div className="copy">
           <div className={`headline ${data.victory ? "win" : ""}`}>{headline}</div>
           <div className="stat-lines">{sub}</div>
           {mode === "ranked" && (
             <div className={`rating-line${data.rating ? (data.rating.delta >= 0 ? " up" : " down") : ""}`}>
               {data.rating
-                ? <>Rating {data.rating.before.toLocaleString("en-US")} → <b>{data.rating.after.toLocaleString("en-US")}</b> ({data.rating.delta >= 0 ? "+" : ""}{data.rating.delta}) vs {data.rating.opponent}</>
+                ? <><img className="coin" src="/assets/ui/rp.webp" alt="" />Rating {data.rating.before.toLocaleString("en-US")} → <b>{data.rating.after.toLocaleString("en-US")}</b> ({data.rating.delta >= 0 ? "+" : ""}{data.rating.delta}) vs {data.rating.opponent}</>
                 : "Recording rating…"}
               {data.rating?.promoted && <div className="promo">★ Promoted to {data.rating.promoted} ★</div>}
             </div>
@@ -106,12 +101,12 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
             <div className="intel"><b>Intel:</b> {data.intelNote}</div>
           )}
         </div>
-        <img className="seal" src={`/assets/seal_${data.victory ? "victory" : "defeat"}.webp`} alt="" draggable={false} />
         <div className="star-row" aria-label={`${stars} of 3 stars`}>
           {[0, 1, 2].map((i) => (
             <img key={i} className={i < stars ? "star" : "star off"} style={{ animationDelay: `${1.15 + i * 0.22}s` }} src="/assets/star_gold.webp" alt={i < stars ? "star earned" : "no star"} />
           ))}
         </div>
+      
       </div>}
       {data.txUrl && <a className="tx-link" href={data.txUrl} target="_blank" rel="noreferrer">View on Starknet</a>}
       {data.career && <CareerCard c={data.career} />}
@@ -164,7 +159,7 @@ function CareerCard({ c }: { c: { before: number; after: number; lines: [string,
   return (
     <aside className={`career-card${promoted ? " promoted" : ""}`} aria-label="Commander career">
       <span className="cc-kicker">Commander career</span>
-      <b className="cc-gain">+{gain} XP</b>
+      <b className="cc-gain"><img className="coin" src="/assets/ui/xp.webp" alt="" />+{gain} XP</b>
       <ul className="cc-lines">{c.lines.map(([l, n]) => <li key={l}><span>{l}</span><b>+{n}</b></li>)}</ul>
       <span className="cc-title">Level {shown.level} · {titleFor(shown.level)}</span>
       <span className="cc-bar"><i style={{ width: `${shown.pct * 100}%`, transition: shown.snap ? "none" : undefined }} /></span>

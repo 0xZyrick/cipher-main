@@ -1,8 +1,9 @@
+import { cardImg } from "./skin.ts";
 // Shared UI atoms: 9-slice brass buttons, metal plates, paper sheets, cards.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import type { Piece } from "../game/types.ts";
 
-export const cardImg = (t: string) => `/assets/card_${t}.webp`;
+export { cardImg };
 export const terrainImg = (m: string) => `/assets/terrain_${m}.webp`;
 
 export function Brass({ children, onClick, disabled, kind, title }: {

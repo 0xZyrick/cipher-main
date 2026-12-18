@@ -1,0 +1,21 @@
+/* ---------- the clash stage ---------- */
+.fx-dim { position: fixed; z-index: 1; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 46%, #2a1707b8 0, #090502ee 62%, #030201f5 100%); }
+.fx-card.stage { transition: rotate .25s; border-radius: 10px; box-shadow: 0 0 0 2px var(--edge, #cfa552), 0 0 24px var(--glow, #ffb34d77), 0 18px 38px #000d; }
+.fx-card.stage.mine { --edge: #62b4ff; --glow: #2f8cff99; }
+.fx-card.stage.foe { --edge: #c874ff; --glow: #a64bff88; }
+.fx-card.charge { animation: fxCharge .08s linear infinite alternate; }
+@keyframes fxCharge { from { translate: -1.5px 0; } to { translate: 1.5px 1px; } }
+.fx-card.win { --edge: #ffd98a; --glow: #ffc04dcc; box-shadow: 0 0 0 3px #ffd98a, 0 0 42px #ffc04de6, 0 18px 38px #000d; }
+.fx-card.lose { filter: saturate(.55) brightness(.8); --edge: #e0452f; --glow: #e0452f99; }
+.fx-card.draw { --edge: #cfd6dc; --glow: #cfd6dc88; }
+.fx-vs { position: fixed; display: grid; place-items: center; pointer-events: none; font-family: "Black Ops One", Impact, sans-serif; }
+.fx-vs i { position: absolute; inset: -34%; background: conic-gradient(from 0deg, transparent 0 8%, #ffb34d88 10% 12%, transparent 14% 33%, #ffb34d66 35% 37%, transparent 39% 58%, #ffb34d88 60% 62%, transparent 64% 83%, #ffb34d66 85% 87%, transparent 89%); -webkit-mask: radial-gradient(circle, #000 25%, transparent 68%); mask: radial-gradient(circle, #000 25%, transparent 68%); }
+.fx-vs b { position: relative; font-weight: 400; line-height: 1; letter-spacing: -.02em; transform: skewX(-8deg); background: linear-gradient(#fff2c4, #ffc04d 55%, #b9741a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 #3a1c04) drop-shadow(0 0 14px #ff9d2e); }
+.fx-shield { position: absolute; right: -8%; bottom: -6%; width: 36%; aspect-ratio: 1 / 1.12; display: grid; place-items: center; clip-path: polygon(50% 0, 100% 24%, 100% 76%, 50% 100%, 0 76%, 0 24%); color: #fff; font-family: "Black Ops One", Impact, sans-serif; line-height: 1; text-shadow: 0 2px 3px #000c; z-index: 2; }
+.fx-shield::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#ffe9a8, #b9811f); clip-path: inherit; z-index: -2; }
+.fx-shield::after { content: ""; position: absolute; inset: 7%; background: inherit; clip-path: inherit; z-index: -1; }
+.fx-cap { box-sizing: border-box; position: fixed; left: 50%; transform: translateX(-50%); max-width: 92vw; padding: 9px 22px 10px; text-align: center; white-space: nowrap; font: 400 clamp(14px, 2.3vh, 22px) "Black Ops One", Impact, sans-serif; letter-spacing: .04em; color: #ffe8b0; background: linear-gradient(#2c1b0cf0, #130a05f5); border: 1px solid #cfa552; box-shadow: inset 0 0 0 2px #0a0604, 0 0 22px #ffb34d44, 0 10px 24px #000b; text-shadow: 0 2px 4px #000; }
+@media (max-width: 420px) { .fx-cap { white-space: normal; width: 86vw; } }
+@media (prefers-reduced-motion: reduce) { .fx-card.charge { animation: none; } }
+.fx-card.stage, .fx-vs, .fx-cap { z-index: 2; }
+.fx-shard, .fx-boom, .fx-flash { z-index: 3; }

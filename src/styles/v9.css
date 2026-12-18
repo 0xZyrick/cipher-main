@@ -1,0 +1,154 @@
+/* v9 layer: one war-room look everywhere (art background, iron + gold panels), new login. Loaded last. */
+:root {
+  --war: linear-gradient(#05060ba6, #05060b66 45%, #05060bd2), url("/assets/ui/bg_war.webp") center / cover no-repeat;
+  --panel: linear-gradient(#0b0c12e6, #07080cf2), url("/assets/ui/iron.webp") center / cover;
+  --gold-line: #d9ad5a99;
+}
+
+/* ---------- one background, no wood, no flat colour ---------- */
+body { background: #05060b; }
+body::before { background: var(--war) !important; filter: none !important; }
+.scene-wood { background: var(--war) !important; filter: none !important; }
+.screen.scene { background: #05060b; }
+.scene-vignette { background: radial-gradient(ellipse 90% 85% at 50% 48%, transparent 50%, #000000b8 100%) !important; }
+.home.hm, .pick-screen.pk { background: #05060b !important; }
+.home.hm .scene-wood, .pick-screen.pk .scene-wood { display: block !important; }
+.home.hm .scene-vignette, .pick-screen.pk .scene-vignette { display: block !important; }
+.pick-screen.pk .scene-body, .home.hm .scene-body { position: relative; z-index: 5; }
+
+/* ---------- panels ---------- */
+.sheet { --ink: #eadfc6; border: 1px solid var(--gold-line) !important; border-image: none !important; border-radius: 10px; background: var(--panel); box-shadow: inset 0 0 0 3px #00000066, inset 0 0 0 4px #d9ad5a22, 0 12px 30px #000a; padding: 16px 20px; color: #eadfc6; }
+.sheet h3, .sheet summary { color: #f0c875; }
+.sheet p { color: #d6c7a2; }
+.tray { border: 1px solid var(--gold-line) !important; border-image: none !important; border-radius: 10px; background: var(--panel); }
+.cmd-sheet { background: var(--panel); border: 1px solid var(--gold-line); border-radius: 12px; box-shadow: inset 0 0 0 3px #00000066, inset 0 0 0 4px #d9ad5a22, 0 24px 60px #000; }
+.set-row { background: #ffffff0d; border-color: #d9ad5a44; }
+.lb { width: min(600px, 94vw); padding: 22px 20px 18px; border: 1px solid var(--gold-line); border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 3px #00000066, inset 0 0 0 4px #d9ad5a22, 0 18px 50px #000c; }
+.lb li { background: #ffffff0a; border-color: #d9ad5a33; }
+.lb li.you { background: linear-gradient(90deg, #d9ad5a33, #d9ad5a0d); border-color: #f0c875; }
+.lb .rt { display: inline-flex; align-items: center; gap: 6px; }
+.lb .rt img { width: 22px; height: 22px; object-fit: contain; }
+.lb ol { padding: 0 2px; }
+#map-screen .theatre { border: 1px solid var(--gold-line); }
+.node { background: linear-gradient(#0b0c12e6, #07080cf2), url("/assets/ui/iron.webp") center / cover; border: 1px solid var(--gold-line); color: #f4e6c4; }
+.node .glyph { background: linear-gradient(#f6c75e, #b9791c); color: #1b1206; }
+.node.now { outline: 2px solid #f0c875; background: linear-gradient(#2a1d0acc, #120c04ee); box-shadow: 0 0 20px #f0c87566, 0 6px 18px #0008; }
+.node.done { background: linear-gradient(#1c1a0acc, #0b0a04ee); }
+.node .stars .empty { box-shadow: inset 0 0 0 1.5px #d9ad5a88; }
+#briefing-screen h1, #map-screen h1 { color: #f4e6c4; text-shadow: 0 3px 10px #000; }
+#map-screen .sub { color: #cdbd96; }
+.terrain-banner, .detail-terrain { border-color: var(--gold-line); }
+
+/* ---------- debrief ---------- */
+.result-pop { background: radial-gradient(ellipse at 50% 45%, #05060b99, #05060bf2), var(--war); }
+.result-pop .rp-banner { position: relative; width: min(92vw, 560px); animation: badge .6s cubic-bezier(.2,1.4,.4,1) both; filter: drop-shadow(0 14px 30px #000); }
+.result-pop .rp-banner img { width: 100%; display: block; animation: none; }
+.result-pop .rp-banner h1 { position: absolute; left: 12%; right: 12%; top: 56%; translate: 0 -50%; margin: 0; font-size: clamp(28px, 8vw, 52px); letter-spacing: .1em; text-transform: uppercase; color: #f6d98c; text-shadow: 0 3px 10px #000, 0 0 18px #e8a93a88; }
+.result-pop .rp-banner.lose h1 { color: #b8aa90; text-shadow: 0 3px 10px #000; }
+.result-pop p { color: #d6c7a2; max-width: 40ch; }
+.report-card { background: var(--panel); color: #eadfc6; border: 1px solid var(--gold-line); box-shadow: inset 0 0 0 3px #00000066, inset 0 0 0 4px #d9ad5a22, 0 18px 50px #000c; }
+.report-card .headline, .report-card .headline.win { color: #f0c875; }
+.report-card .stat-lines, .report-card .rating-line, .report-card .tasks, .report-card .tasks li, .report-card .intel { color: #d6c7a2; }
+.report-card .tasks li.ok { color: #f0c875; font-weight: 700; }
+.unlock { background: var(--panel); color: #eadfc6; border: 1px solid var(--gold-line); border-radius: 10px; }
+.unlock b { color: #f0c875; }
+
+/* ---------- login ---------- */
+.login.intro { background: #05060b !important; }
+.login.intro .scene-wood, .login.intro .scene-vignette { display: none !important; }
+.login.intro .scene-body { display: grid !important; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; padding: 0; gap: 0; }
+.lg-hero { position: relative; display: grid; place-items: center; padding: 28px; background: linear-gradient(#05060b66, #05060b00 35%, #05060bf0), url("/assets/ui/bg_war.webp") center 30% / cover; overflow: hidden; }
+.lg-brand { display: grid; justify-items: center; gap: 8px; margin-top: -6vh; }
+.lg-emblem { width: clamp(110px, 22vh, 200px); filter: drop-shadow(0 8px 22px #000) drop-shadow(0 0 22px #e8a93a55); animation: rise .9s both; }
+.lg-word { width: min(78%, 480px, 56vh); filter: drop-shadow(0 10px 22px #000); animation: rise 1s both; }
+.lg-tag { letter-spacing: .42em; font: 600 clamp(11px, 1.5vw, 15px) var(--num); color: #f0c875; text-shadow: 0 2px 8px #000; animation: rise 1.2s both; margin-top: 4px; }
+.lg-tag i { font-style: normal; opacity: .7; margin: 0 .3em; }
+.lg-hero .in-tips { left: 28px; right: 28px; bottom: 22px; }
+.lg-panel { position: relative; display: grid; place-items: center; padding: 24px clamp(16px, 4vw, 56px); border-left: 1px solid var(--gold-line); background: linear-gradient(#05060bcc, #05060bee), url("/assets/ui/bg_war.webp") 75% 40% / cover; box-shadow: inset 12px 0 40px #000a; overflow-y: auto; }
+.lg-card { width: min(100%, 420px); display: grid; gap: 12px; justify-items: stretch; text-align: center; padding: 26px clamp(16px, 3vw, 30px) 20px; border: 1px solid var(--gold-line); border-radius: 14px; background: linear-gradient(#0b0c12d9, #07080ce6), url("/assets/ui/iron.webp") center / cover; box-shadow: inset 0 0 0 3px #00000066, inset 0 0 0 4px #d9ad5a22, 0 18px 50px #000c; }
+.lg-mini { width: min(62%, 220px); justify-self: center; filter: drop-shadow(0 4px 10px #000); }
+.lg-card h1 { margin: 8px 0 0; font: 700 clamp(26px, 3.4vw, 34px) var(--num); color: #f4e6c4; display: flex; align-items: center; gap: 14px; }
+.lg-card h1::before, .lg-card h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #d9ad5a); }
+.lg-card h1::after { transform: scaleX(-1); }
+.lg-sub { margin: 0 0 6px; color: #cdbd96; font-size: 15px; }
+.lg-btn { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; min-height: 54px; padding: 0 12px; border: 1px solid var(--gold-line); border-radius: 8px; background: linear-gradient(#171922, #0b0c12); color: #f4e6c4; font: 600 clamp(16px, 2vw, 19px) var(--num); box-shadow: inset 0 1px 0 #ffffff14, 0 4px 10px #0008; cursor: pointer; transition: filter .15s, transform .15s; }
+.lg-btn:hover:not(:disabled) { filter: brightness(1.18); transform: translateY(-1px); }
+.lg-btn:disabled { opacity: .55; cursor: default; }
+.lg-btn .lg-ico { display: grid; place-items: center; width: 36px; height: 36px; }
+.lg-btn span:last-child { grid-column: 2; text-align: center; }
+.lg-btn.gold { background: linear-gradient(#f9d070, #d4932a 60%, #b9791c); color: #1b1206; border-color: #ffe6a0; box-shadow: 0 0 22px #e8a93a66, inset 0 1px 0 #fff8; font-weight: 700; }
+.lg-btn.gold .lg-ico { background: #fff; border-radius: 50%; width: 34px; height: 34px; }
+.lg-btn.guest { margin-top: 2px; }
+.lg-fine { color: #a99a7a; font-size: 12px; line-height: 1.4; }
+.lg-status { margin: 0; }
+.lg-card .in-or { width: 100%; }
+@media (max-width: 860px) {
+  .login.intro .scene-body { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(190px, 34%) minmax(0, 1fr) !important; }
+  .lg-hero { padding: 14px; } .lg-brand { margin-top: 0; gap: 4px; }
+  .lg-emblem { width: clamp(70px, 14vh, 110px); } .lg-word { width: min(62vw, 300px, 30vh); } .lg-tag { font-size: 11px; }
+  .lg-hero .in-tips { display: none; }
+  .lg-panel { border-left: 0; border-top: 1px solid var(--gold-line); align-items: start; padding: 14px 12px 24px; }
+  .lg-card { padding: 16px 14px 14px; gap: 10px; } .lg-mini { display: none; } .lg-btn { min-height: 50px; }
+}
+
+/* result popup stays full screen (the debrief rule that made every child relative would shrink it to a box) */
+#debrief-screen > .result-pop { position: fixed !important; z-index: 60 !important; }
+.report-card .star-row { transform: none; left: auto; bottom: auto; }
+
+/* ---------- ambient life ---------- */
+/* slow camera drift on the background art */
+body::before, .scene-wood { transform-origin: 60% 60%; animation: ambDrift 48s ease-in-out infinite alternate; will-change: transform; }
+@keyframes ambDrift { from { transform: scale(1.03) translate3d(0, 0, 0); } to { transform: scale(1.11) translate3d(-1.6%, -1.2%, 0); } }
+.amb { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.amb.local { position: absolute; z-index: 0; }
+.amb-glow { position: absolute; left: 6%; bottom: 14%; width: 44vmax; height: 30vmax; background: radial-gradient(ellipse at center, #ff9a3c40, #ff7a1a18 45%, transparent 70%); animation: ambGlow 7s ease-in-out infinite alternate; }
+@keyframes ambGlow { from { opacity: .45; transform: scale(.96); } to { opacity: .95; transform: scale(1.06); } }
+.amb-smoke { position: absolute; top: -10%; width: 70vmax; height: 46vmax; filter: blur(46px); opacity: .5; background: radial-gradient(ellipse at 40% 50%, #0a080688, transparent 68%); }
+.amb-smoke.a { left: -20%; animation: ambSmoke 38s ease-in-out infinite alternate; }
+.amb-smoke.b { right: -25%; top: 4%; opacity: .4; animation: ambSmoke 52s ease-in-out -14s infinite alternate-reverse; }
+@keyframes ambSmoke { from { transform: translate3d(-4%, 0, 0) scale(1); } to { transform: translate3d(14%, 6%, 0) scale(1.18); } }
+.amb-ember { position: absolute; bottom: -12px; border-radius: 50%; background: radial-gradient(circle, #ffe2a0, #ff9a2e 55%, transparent 72%); box-shadow: 0 0 8px 2px #ff8a2a99; opacity: 0; animation: ambRise linear infinite; }
+@keyframes ambRise {
+  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0; }
+  10% { opacity: var(--pk, .7); }
+  70% { opacity: calc(var(--pk, .7) * .6); }
+  100% { transform: translate3d(var(--dx, 40px), -105vh, 0) scale(.4); opacity: 0; }
+}
+.lg-hero { isolation: isolate; }
+.lg-hero .lg-bg { position: absolute; inset: -3%; z-index: -1; background: linear-gradient(#05060b55, #05060b00 35%, #05060bf0), url("/assets/ui/bg_war.webp") 78% 40% / cover; animation: ambDrift 40s ease-in-out infinite alternate; }
+.lg-hero { background: #05060b !important; }
+.lg-brand, .lg-hero .in-tips { position: relative; z-index: 2; }
+.lg-hero .in-tips { position: absolute; }
+.lg-panel { background: linear-gradient(#05060bcc, #05060bee), url("/assets/ui/bg_war.webp") 88% 45% / cover !important; }
+
+/* gentle breathing on the main call-to-action and the emblem */
+.lg-btn.gold, .hm-menu .hm-play { animation: ambCta 3.4s ease-in-out infinite alternate; }
+@keyframes ambCta { from { box-shadow: 0 0 14px #e8a93a44, inset 0 1px 0 #fff8; } to { box-shadow: 0 0 30px #e8a93a99, inset 0 1px 0 #fff8; } }
+.lg-emblem { animation: rise .9s both, ambFloat 5s 1s ease-in-out infinite alternate; }
+@keyframes ambFloat { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+
+/* strategic places on the board breathe softly */
+#battle-screen .c.tower { animation: ambTower 3.6s ease-in-out infinite alternate; }
+@keyframes ambTower { from { box-shadow: inset 0 0 0 2px #cfa55255, 0 0 4px #cfa55233; } to { box-shadow: inset 0 0 0 2px #f0c875cc, 0 0 16px #f0c87588; } }
+#battle-screen .c.ext { animation: ambExt 3s ease-in-out infinite alternate; }
+@keyframes ambExt { from { background-color: #7be08a14; } to { background-color: #7be08a3d; } }
+#battle-screen .c.vip { animation: ambVip 2.4s ease-in-out infinite alternate; }
+@keyframes ambVip { from { box-shadow: 0 0 0 3px #6fd3ff, 0 0 8px #6fd3ff55; } to { box-shadow: 0 0 0 3px #9be4ff, 0 0 22px #6fd3ffcc; } }
+#battle-screen #board .c.hz-crate { animation: ambCrate 4.2s ease-in-out infinite alternate; }
+@keyframes ambCrate { from { filter: brightness(.94); } to { filter: brightness(1.12) drop-shadow(0 0 5px #ffb34d66); } }
+#battle-screen .c.gift { animation: ambCrate 2.8s ease-in-out infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  body::before, .scene-wood, .amb *, .lg-hero .lg-bg, .lg-btn.gold, .hm-menu .hm-play, .lg-emblem, #battle-screen .c.tower, #battle-screen .c.ext, #battle-screen .c.vip, #battle-screen #board .c.hz-crate, #battle-screen .c.gift { animation: none !important; }
+  .amb { display: none; }
+}
+html[data-anim="off"] body::before, html[data-anim="off"] .scene-wood, html[data-anim="off"] .lg-hero .lg-bg, html[data-anim="off"] .lg-btn.gold, html[data-anim="off"] .hm-menu .hm-play, html[data-anim="off"] #battle-screen .c.tower, html[data-anim="off"] #battle-screen .c.ext, html[data-anim="off"] #battle-screen .c.vip, html[data-anim="off"] #battle-screen #board .c.hz-crate, html[data-anim="off"] #battle-screen .c.gift { animation: none !important; }
+html[data-anim="off"] .amb { display: none; }
+
+/* coins: RP and XP artwork inline with their numbers */
+.coin { width: 1.35em; height: 1.35em; object-fit: contain; vertical-align: -0.3em; margin-right: 6px; filter: drop-shadow(0 1px 2px #000a); }
+.hm-count .coin { width: 22px; height: 22px; margin: 0; vertical-align: middle; }
+.hm-id small { display: inline-flex; align-items: center; } .hm-id small .coin { width: 16px; height: 16px; margin-right: 5px; }
+.career-card .cc-gain { display: flex; align-items: center; } .career-card .cc-gain .coin { width: 34px; height: 34px; margin-right: 8px; }
+.lb .rt .coin { width: 26px; height: 26px; margin: 0; }
+.lg-card .menu-note { font: 500 14px/1.4 var(--num); color: #cdbd96; text-align: center; letter-spacing: 0; }

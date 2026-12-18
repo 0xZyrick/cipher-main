@@ -299,3 +299,184 @@ body[data-xmas]::before { content: ""; position: fixed; top: 0; left: 0; right: 
 @keyframes twinkle { to { opacity: .45; } }
 .xmas-toggle { position: fixed; left: 12px; bottom: 12px; z-index: 70; padding: 6px 12px; background: #a5201f; color: #fff; border: 1px solid #e8c36a; border-radius: 4px; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { body[data-xmas]::after, body[data-xmas]::before, #battle-screen .c.gift::after { animation: none; } }
+
+/* Multiplayer is live: no longer a dashed "soon" strip */
+.home button.soon-strip { cursor: pointer; border-style: solid; color: #e8d4a0; }
+.home button.soon-strip:hover { background: #1a110a; }
+
+/* Hidden-information tells: only what both players can already know */
+#battle-screen .c.p.tell-moved { box-shadow: 0 0 0 2px #e8b64c, 0 6px 10px rgba(0,0,0,.5); }
+#battle-screen .c.p.tell-known { box-shadow: 0 0 0 2px #e25b45, 0 0 12px #e25b45; }
+
+/* Objective pop-up, result badge, then a readable report */
+.brief-pop, .result-pop { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: rgba(8,10,12,.88); color: #f6ead0; }
+.brief-pop > div { display: grid; justify-items: center; gap: 12px; max-width: 420px; }
+.brief-pop h2 { font-size: 26px; line-height: 1.2; }
+.result-pop img { width: min(62vw, 300px); animation: badge .6s cubic-bezier(.2,1.4,.4,1) both; }
+.result-pop h1 { font-size: 44px; }
+@keyframes badge { from { opacity: 0; transform: scale(2.4) rotate(-20deg); } }
+.report-card { position: relative; z-index: 2; width: min(92vw, 460px); padding: 20px; border-radius: 14px; background: #f1e6cc; color: #1d150c; text-align: center; overflow-wrap: anywhere; }
+.report-card .headline { font-size: 28px; font-weight: 800; }
+.report-card .stat-lines, .report-card .rating-line, .report-card .tasks, .report-card .intel { font-size: 17px; line-height: 1.6; margin-top: 10px; }
+.report-card .tasks { list-style: none; padding: 0; }
+.report-card .star-row { position: static; display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.report-card .star-row img { width: 44px; position: static; }
+.report-card .star-row img.off { opacity: .25; }
+#debrief-screen { overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { .result-pop img { animation: none; } }
+
+/* Phone portrait: the board takes the full width, one slim bar above and one tray below */
+@media (max-width: 760px) and (orientation: portrait) {
+  #battle-screen.table-battle.cmd { --cwv: min(calc((100vw - 14px) / 8.4), calc((100dvh - 200px) / 8.8), 84px); padding: 46px 3px calc(6px + env(safe-area-inset-bottom)); gap: 4px; }
+  #battle-screen.cmd .mid { width: 100%; min-width: 0; }
+  #battle-screen.cmd .ptag.me, #battle-screen.cmd .orders { align-self: center; }
+}
+/* Clash and movement */
+#battle-screen #board .c.p:not(.mine):not([aria-label^="Hidden"]) { animation: unmask .5s cubic-bezier(.2,1.4,.4,1); }
+#battle-screen #board .c.p.last { animation: landed .45s ease-out; }
+@keyframes unmask { from { transform: rotateY(90deg) scale(1.25); filter: brightness(2.2); } }
+@keyframes landed { from { transform: scale(1.18) translateY(-6px); filter: brightness(1.4); } }
+@media (prefers-reduced-motion: reduce) { #battle-screen #board .c.p { animation: none !important; } }
+
+/* War room at dusk: painted backdrop, stone table, framed pieces */
+#battle-screen.table-battle.cmd { background: linear-gradient(#0a0b1066, #0a0b10d9), url("/assets/army/battle.webp") center / cover fixed #0c0d12; }
+#battle-screen.cmd #board, #battle-screen #board.deploy-board { background: url("/assets/army/stone.webp") center / 100% 100%; border: 0; border-radius: 10px; padding: 10px; box-shadow: 0 24px 40px #000c; transform: perspective(1400px) rotateX(6deg); }
+#battle-screen #board .c:not(.p) { background: #ffffff05; border: 1px solid #d9ad5a2e; border-radius: 6px; box-shadow: none; }
+#battle-screen #board .c.go { background: #d9ad5a33; border-color: #f0c875; }
+#battle-screen #board .c.p { background-size: cover; background-position: center top; border: 2px solid #c8323a; border-radius: 6px; }
+#battle-screen #board .c.p.mine { border-color: #3d7df0; }
+#battle-screen #board .c.p[aria-label^="Hidden"] { border-color: #9c7a38; }
+#battle-screen #board .c.p.sel { border-color: #9cc4ff; box-shadow: 0 0 16px #3d7df0; }
+#battle-screen .inspect i { background-size: cover; background-position: center top; border: 2px solid #d9ad5a; border-radius: 10px; box-shadow: 0 12px 30px #000d; }
+#battle-screen.cmd .inspect.on { display: grid; position: fixed; right: 10px; top: 64px; width: min(34vw, 220px); z-index: 25; pointer-events: none; justify-items: center; gap: 4px; opacity: 1; }
+#battle-screen.cmd .inspect i { width: 100%; aspect-ratio: 2 / 3; }
+/* deploy screen: same backdrop, no wood or brass corners */
+#battle-screen.deploy-screen, .deploy-screen { background: linear-gradient(#0a0b1077, #0a0b10e6), url("/assets/army/battle.webp") center / cover #0c0d12 !important; }
+.deploy-screen .scene-wood, .deploy-screen .board-wrap::before, .deploy-screen .board-wrap::after, #battle-screen .board-wrap::before, #battle-screen .board-wrap::after, #battle-screen .scene-wood, #battle-screen [class*="prop-"], #battle-screen .deck { display: none !important; }
+#battle-screen .board-wrap, .deploy-screen .board-wrap { background: none; border: 0; box-shadow: none; }
+
+#battle-screen .coach { background: #0d0e14e6; color: #f4e6c4; border: 1px solid #d9ad5a66; border-radius: 10px; box-shadow: none; }
+@media (max-width: 760px) and (orientation: portrait) {
+  #battle-screen.table-battle.cmd { --cwv: min(calc((100vw - 48px) / 8.7), calc((100dvh - 200px) / 8.8), 84px); }
+}
+
+/* HUD buttons, crates, phone header */
+#battle-screen .hud-btn { background: #12131ad9; border: 1px solid #d9ad5a88; color: #e9bd63; box-shadow: 0 4px 10px #000a; }
+#battle-screen .ord img { filter: none; padding: 7px; box-sizing: border-box; }
+#battle-screen #board .c.hz-crate, #battle-screen #board .c.gift { background: url("/assets/army/crate.svg") center / 68% no-repeat #00000055; }
+#battle-screen #board .hz-crate::before, #battle-screen #board .hz-crate::after { display: none; }
+@media (max-width: 760px) and (orientation: portrait) { #battle-screen.cmd .ptag.foe { margin-top: 34px; } }
+/* Home */
+.login { background: linear-gradient(#08090e55, #08090ecc), url("/assets/army/home.webp") center / cover #0c0d12 !important; }
+.login .scene-wood, .login .scene-vignette { display: none !important; }
+@media (max-width: 760px) and (orientation: portrait) { #battle-screen.cmd .ptag.foe { max-width: 150px; } #battle-screen.cmd .ptag.foe .name { white-space: normal; } }
+
+/* Home */
+.home.hm { background: radial-gradient(ellipse at 50% 45%, #0000 35%, #05060bcc 100%), linear-gradient(#05060bd9, #05060b33 22%, #05060b33 60%, #05060bf2), url("/assets/army/home.webp") center / cover #0b0c11 !important; min-height: 100dvh; color: #f4e6c4; }
+.home.hm .scene-wood, .home.hm .scene-vignette { display: none; }
+.home.hm .scene-body { display: grid; grid-template-rows: auto 1fr; gap: 16px; width: 100%; max-width: none; min-height: 100dvh; margin: 0; padding: 14px 20px 20px; box-sizing: border-box; text-align: left; }
+.hm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hm-me { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border: 1px solid #d9ad5a55; border-radius: 10px; background: #0b0c12cc; color: inherit; cursor: pointer; text-align: left; }
+.hm-av { width: 54px; height: 54px; border-radius: 8px; background: center / cover; border: 2px solid #d9ad5a; }
+.hm-id { display: grid; gap: 3px; min-width: 150px; }
+.hm-id b { font-size: 17px; }
+.hm-lv { font-size: 13px; opacity: .85; } .hm-lv em { font-style: normal; color: #f0c875; font-weight: 700; }
+.hm-id small { font-size: 11px; opacity: .7; }
+.hm-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hm-ic { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #d9ad5a55; border-radius: 10px; background: #0b0c12cc; color: #f0c875; cursor: pointer; text-decoration: none; }
+.hm-ic:hover { border-color: #f0c875; }
+.hm-count { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 22px; background: #0b0c12cc; border: 1px solid #d9ad5a33; font-weight: 700; font-size: 15px; }
+.hm-count b { color: #f0c875; font-size: 13px; }
+.hm-main { display: flex; gap: 16px; align-items: stretch; min-height: 0; }
+.hm-side { display: grid; gap: 12px; width: 300px; align-content: start; }
+.hm-card { background: #0b0c12e6; border: 1px solid #d9ad5a66; border-radius: 10px; padding: 16px; text-align: left; box-shadow: 0 8px 24px #000a; }
+.hm-card h3 { margin: 2px 0; font-size: 21px; color: #f0c875; }
+.hm-card p { margin: 2px 0 8px; font-size: 14px; opacity: .85; }
+.hm-k { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; opacity: .7; }
+.hm-rank { display: flex; gap: 14px; align-items: center; } .hm-rank > div { flex: 1; }
+.hm-bar { display: block; height: 7px; border-radius: 4px; background: #ffffff22; overflow: hidden; }
+.hm-bar i { display: block; height: 100%; background: linear-gradient(90deg, #d9962a, #f4c15a); }
+.hm-disc { display: grid; gap: 4px; color: #fff; text-decoration: none; background: linear-gradient(90deg, #05060bf2, #05060b99), url("/assets/army/home.webp") 25% 40% / cover; }
+.hm-disc svg { color: #7c88ff; width: 38px; height: 38px; }
+.hm-gold { display: inline-block; justify-self: start; padding: 9px 18px; border-radius: 7px; background: linear-gradient(#f6c75e, #c98a22); color: #1b1206; font: 800 14px system-ui, sans-serif; }
+@media (max-width: 860px) {
+  .hm-main { flex-direction: column; }
+  .hm-modes { overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .hm-mode { flex: 0 0 62%; min-height: 330px; scroll-snap-align: start; }
+  .hm-side { width: 100%; }
+  .hm-count { height: 38px; padding: 0 10px; } .hm-ic { width: 38px; height: 38px; }
+}
+/* Intro: loading and sign-in */
+.boot-load { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; width: min(560px, 86vw); margin: 18px auto 0; align-items: center; }
+.boot-load span { grid-column: 1 / -1; font-size: 14px; letter-spacing: 1px; opacity: .85; }
+.boot-load .boot-bar { margin: 0; width: auto; }
+.boot-load b { font-size: 18px; color: #f0c875; }
+.login.intro { background: #05060b !important; }
+.login.intro .scene-wood, .login.intro .scene-vignette { display: none; }
+.login.intro .scene-body { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 100dvh; width: 100%; max-width: none; margin: 0; padding: 0; text-align: left; }
+.in-hero { position: relative; display: grid; align-content: start; justify-items: center; gap: 4px; padding: 56px 28px 28px; background: linear-gradient(#05060b99, #05060b00 40%, #05060bf2), url("/assets/army/home.webp") center / cover; }
+.in-emblem { width: 130px; animation: emb 3s ease-in-out infinite; filter: drop-shadow(0 0 18px #e8a93a88); }
+.in-word { font: 800 clamp(56px, 8vw, 104px)/1 "Oswald", "Roboto Condensed", Impact, sans-serif; letter-spacing: 4px; color: #ece6d8; text-shadow: 0 6px 24px #000; animation: rise .9s both; }
+.in-tag { letter-spacing: 6px; font-size: 13px; color: #f4e6c4; animation: rise 1.2s both; }
+.in-tips { position: absolute; left: 24px; right: 24px; bottom: 22px; display: flex; gap: 18px; margin: 0; padding: 12px 0 0; list-style: none; border-top: 1px solid #d9ad5a44; font-size: 13px; color: #f4e6c4; }
+.in-tips li { flex: 1; }
+.in-panel { display: grid; align-content: center; gap: 12px; padding: 32px clamp(24px, 6vw, 72px); background: linear-gradient(135deg, #11131b, #07080d); border-left: 1px solid #d9ad5a66; }
+.in-panel h1 { margin: 0; font-size: 34px; text-align: center; }
+.in-panel p { margin: 0 0 8px; text-align: center; opacity: .8; }
+.in-or { display: flex; align-items: center; gap: 12px; opacity: .6; font-size: 13px; } .in-or::before, .in-or::after { content: ""; flex: 1; height: 1px; background: #d9ad5a55; }
+.in-guest { min-height: 52px; border: 1px solid #d9ad5a99; border-radius: 8px; background: #0b0c12; color: #f4e6c4; font: 700 17px system-ui, sans-serif; cursor: pointer; }
+.in-ver { text-align: center; opacity: .6; font-size: 12px; }
+@keyframes emb { 50% { transform: translateY(-6px); } } @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@media (max-width: 860px) { .login.intro .scene-body { grid-template-columns: 1fr; grid-template-rows: 44% 1fr; } .in-tips { display: none; } .in-hero { padding-top: 28px; } .in-emblem { width: 90px; } .in-panel { border-left: 0; border-top: 1px solid #d9ad5a66; } }
+@media (prefers-reduced-motion: reduce) { .in-emblem, .in-word, .in-tag { animation: none; } }
+.home.hm .scene-body { grid-template-columns: minmax(0, 1fr); justify-items: stretch; align-items: start; justify-content: stretch; padding: 14px 20px 20px; }
+.login.intro .scene-body { justify-items: stretch; align-items: stretch; gap: 0; }
+@media (max-width: 860px) {
+  .home.hm .scene-body { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+  .login.intro .scene-body { grid-template-columns: 1fr; grid-template-rows: 42% 1fr; }
+  .hm-id { min-width: 0; } .hm-mode { min-height: 300px; }
+}
+.home.hm .scene-body { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+.hm-main { align-self: stretch; }
+@media (min-width: 861px) { .hm-mode { min-height: clamp(420px, 62vh, 640px); } .hm-main { align-items: flex-start; } }
+.login.intro { display: block !important; width: 100% !important; min-height: 100dvh; }
+.login.intro .scene-body { width: 100% !important; height: 100dvh; min-height: 0; }
+.in-panel > * { width: 100%; box-sizing: border-box; } .in-panel .in-or { width: 100%; }
+.in-panel .brass, .in-panel button { white-space: normal; }
+.login.intro .scene-body { align-content: stretch !important; justify-content: stretch !important; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+@media (max-width: 860px) { .login.intro .scene-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 42% minmax(0, 1fr); } }
+.login.intro .in-panel.login-form { width: auto; justify-self: stretch; justify-items: stretch; }
+.in-tag { margin-bottom: 10px; }
+#boot-screen.boot2 { background: radial-gradient(ellipse at 50% 45%, #0000 30%, #05060bf0 100%), linear-gradient(#05060bcc, #05060bb3), url("/assets/army/home.webp") center / cover #05060b !important; }
+#boot-screen.boot2::before, #boot-screen.boot2::after { display: none !important; }
+
+/* Home: left menu, right cards, art boxes */
+.hm-menu { display: grid; gap: 8px; width: 250px; align-self: center; }
+.hm-menu button { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 16px; border: 0; border-radius: 8px; background: #0b0c12cc; color: #f4e6c4; font: 600 17px system-ui, sans-serif; text-align: left; cursor: pointer; }
+.hm-menu button:hover { background: #181a24e6; }
+.hm-menu .hm-play { min-height: 72px; font-size: 28px; font-weight: 800; background: linear-gradient(#f6c75e, #c98a22); color: #1b1206; clip-path: polygon(0 0, 92% 0, 100% 50%, 92% 100%, 0 100%); box-shadow: 0 0 24px #e8a93a66; }
+.hm-play i { margin-left: auto; font-style: normal; font-size: 30px; margin-right: 18px; }
+.home.hm .hm-main { justify-content: space-between; align-items: center; }
+.hm-side { align-self: center; }
+.hm-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-self: end; }
+.hm-box { position: relative; display: grid; align-content: space-between; gap: 10px; min-height: 150px; padding: 16px; border: 1px solid #d9ad5a77; border-radius: 10px; overflow: hidden; color: #fff; text-align: left; background: linear-gradient(90deg, #05060bf5 30%, #05060b66), var(--art) var(--pos, right 20%) / cover; box-shadow: 0 8px 24px #000a; }
+.hm-box h3 { margin: 0; font-size: 22px; color: #f0c875; } .hm-box p { margin: 4px 0 0; font-size: 14px; opacity: .85; }
+.hm-box .hm-gold { justify-self: start; text-decoration: none; }
+.hm-gold { border: 0; cursor: pointer; }
+.home.hm .scene-body { grid-template-rows: auto 1fr auto; }
+@media (max-width: 860px) { .hm-menu { width: 100%; } .hm-boxes { grid-template-columns: 1fr; } .hm-box { min-height: 120px; } }
+/* Battleground picker */
+.pick-screen.pk { background: radial-gradient(ellipse at 50% 45%, #0000 30%, #05060bdd 100%), linear-gradient(#05060bd9, #05060bd9), url("/assets/army/home.webp") center / cover #05060b !important; }
+.pick-screen.pk .scene-wood, .pick-screen.pk .scene-vignette { display: none; }
+.pick-screen.pk .scene-body { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 22px; padding: 24px 16px; }
+.pk-title { margin: 0; font: 600 26px "Oswald", "Roboto Condensed", Impact, sans-serif; letter-spacing: 3px; text-transform: uppercase; color: #f4e6c4; }
+.pk-row { display: flex; gap: 12px; width: min(1200px, 100%); }
+.pk-card { position: relative; flex: 1 1 0; min-width: 0; height: clamp(360px, 62vh, 560px); display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 18px 12px; border: 1px solid #ffffff22; border-radius: 4px; background: center / cover; color: #fff; text-align: center; cursor: pointer; filter: grayscale(.85) brightness(.7); transition: filter .25s, transform .25s; }
+.pk-card b { font: 600 24px "Oswald", "Roboto Condensed", Impact, sans-serif; letter-spacing: 1px; text-transform: uppercase; }
+.pk-card small { font-size: 13px; opacity: .85; }
+.pk-num { position: absolute; top: 10px; left: 12px; font-weight: 700; color: #f0c875; }
+.pk-card.on, .pk-card:focus-visible { filter: none; border: 2px solid #5fb4ff; box-shadow: 0 0 22px #3d7df066, inset 0 -4px #6fe08a; transform: translateY(-4px); }
+.pk-card:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 860px) { .pk-row { overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; } .pk-card { flex: 0 0 64%; height: 56vh; scroll-snap-align: center; } }
+.in-logo { width: min(60%, 340px, 38vh); filter: drop-shadow(0 10px 28px #000); animation: rise .9s both; }
+@media (max-width: 860px) { .in-logo { width: min(46vw, 200px); } }

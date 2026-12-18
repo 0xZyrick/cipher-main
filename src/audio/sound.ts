@@ -8,10 +8,16 @@ const SFX = {
   victory: "/assets/sfx_victory.mp3",
   defeat: "/assets/sfx_defeat.mp3",
 } as const;
-export type SfxName = keyof typeof SFX | "stamp";
+export type SfxName = keyof typeof SFX | "stamp" | "pulse" | "rank" | "flip";
 
-/** Background music: ultra low, a bed under the sound effects. */
-const MUSIC_VOLUME = 0.03;
+/** Two music beds. The match track stays ultra low under the sound effects; the menu track is livelier and sits
+ *  low but clearly audible. The two crossfade when the player moves between menus and a match. */
+const MUSIC = {
+  play: { src: "/assets/sfx_music.mp3", volume: 0.03 },
+  menu: { src: "/assets/music_menu.mp3", volume: 0.16 },
+} as const;
+export type MusicScene = keyof typeof MUSIC;
+const FADE_MS = 1400;
 
 const VOLUME: Partial<Record<SfxName, number>> = { boomlow: 1, explosion: 0.85, attack: 0.8 };
 
@@ -19,7 +25,9 @@ class SoundManager {
   private enabled = true;
   private musicEnabled = true;
   private musicStarted = false;
-  private music: HTMLAudioElement | null = null;
+  private scene: MusicScene = "menu";
+  private tracks: Partial<Record<MusicScene, HTMLAudioElement>> = {};
+  private fades: Partial<Record<MusicScene, number>> = {};
   private ctx: AudioContext | null = null;
 
   setSfx(on: boolean) {
@@ -27,26 +35,120 @@ class SoundManager {
   }
   setMusic(on: boolean) {
     this.musicEnabled = on;
-    if (!on && this.music) this.music.pause();
-    if (on) {
-      if (this.music && this.musicStarted) void this.music.play().catch(() => {});
-      else this.startMusic();
+    if (!on) {
+      for (const t of Object.values(this.tracks)) t?.pause();
+      return;
     }
+    if (this.musicStarted) this.fadeTo(this.scene, true);
+    else this.startMusic();
+  }
+  /** Which bed should be playing: "menu" outside a match, "play" during one. */
+  setScene(scene: MusicScene) {
+    if (scene === this.scene && this.musicStarted) return;
+    this.scene = scene;
+    if (this.musicStarted && this.musicEnabled) this.fadeTo(scene, false);
   }
   startMusic() {
     if (!this.musicEnabled || this.musicStarted) return;
     this.musicStarted = true;
-    this.music = new Audio("/assets/sfx_music.mp3");
-    this.music.loop = true;
-    this.music.volume = MUSIC_VOLUME;
-    this.music.play().catch(() => {});
+    this.fadeTo(this.scene, true);
+  }
+  private track(scene: MusicScene): HTMLAudioElement {
+    let t = this.tracks[scene];
+    if (!t) {
+      t = new Audio(MUSIC[scene].src);
+      t.loop = true;
+      t.volume = 0;
+      this.tracks[scene] = t;
+    }
+    return t;
+  }
+  /** Fade the wanted bed in and the other out. */
+  private fadeTo(scene: MusicScene, instant: boolean) {
+    for (const name of Object.keys(MUSIC) as MusicScene[]) {
+      const want = name === scene;
+      const t = want ? this.track(name) : this.tracks[name];
+      if (!t) continue;
+      const target = want ? MUSIC[name].volume : 0;
+      window.clearInterval(this.fades[name]);
+      if (want) void t.play().catch(() => {});
+      if (instant) {
+        t.volume = target;
+        if (!want) t.pause();
+        continue;
+      }
+      const from = t.volume;
+      const t0 = performance.now();
+      this.fades[name] = window.setInterval(() => {
+        const k = Math.min(1, (performance.now() - t0) / FADE_MS);
+        t.volume = Math.max(0, Math.min(1, from + (target - from) * k));
+        if (k >= 1) {
+          window.clearInterval(this.fades[name]);
+          if (!want) t.pause();
+        }
+      }, 50);
+    }
   }
   play(name: SfxName) {
     if (!this.enabled) return;
     if (name === "stamp") return this.stamp();
+    if (name === "pulse" || name === "rank" || name === "flip") return this.synth(name);
     const a = new Audio(SFX[name]);
     a.volume = VOLUME[name] ?? 1;
     a.play().catch(() => {});
+  }
+
+  /** Small synthesised cues for the clash stage, so no new audio files are needed. */
+  private synth(name: "pulse" | "rank" | "flip") {
+    try {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.ctx ??= new AC();
+      const c = this.ctx;
+      const t = c.currentTime;
+      const out = c.createGain();
+      out.connect(c.destination);
+      const tone = (type: OscillatorType, f0: number, f1: number, at: number, len: number, vol: number) => {
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f0, t + at);
+        o.frequency.exponentialRampToValueAtTime(f1, t + at + len);
+        g.gain.setValueAtTime(0.0001, t + at);
+        g.gain.exponentialRampToValueAtTime(vol, t + at + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
+        o.connect(g).connect(out);
+        o.start(t + at);
+        o.stop(t + at + len + 0.02);
+      };
+      if (name === "pulse") {
+        // deep tension pulse: two slow thumps
+        out.gain.value = 0.8;
+        tone("sine", 78, 46, 0, 0.34, 0.9);
+        tone("sine", 70, 42, 0.2, 0.4, 0.7);
+      } else if (name === "rank") {
+        // short tonal confirmation as the rank shield lands
+        out.gain.value = 0.35;
+        tone("triangle", 620, 640, 0, 0.14, 0.8);
+        tone("triangle", 930, 950, 0.07, 0.2, 0.7);
+      } else {
+        // card flip: a quick papery swish and a rising shimmer
+        out.gain.value = 0.5;
+        const len = Math.floor(c.sampleRate * 0.12);
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+        const n = c.createBufferSource();
+        n.buffer = buf;
+        const bp = c.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 2600;
+        n.connect(bp).connect(out);
+        n.start(t);
+        tone("sine", 520, 1500, 0.04, 0.26, 0.25);
+      }
+    } catch {
+      /* audio blocked: stay silent */
+    }
   }
 
   /** Heavy rubber stamp on paper: a low thump plus a short papery slap. No file needed. */

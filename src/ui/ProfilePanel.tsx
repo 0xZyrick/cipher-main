@@ -25,6 +25,7 @@ export function ProfilePanel({ player, portrait, onClose }: { player: PlayerRati
           </div>
         ) : <small>Highest rank reached</small>}
         <div className="prof-rec"><span><b>{player.wins}</b> Wins</span><span><b>{player.losses}</b> Losses</span><span><b>{player.draws}</b> Draws</span></div>
+        <small>{player.wins + player.losses} ranked games · {player.wins + player.losses ? `${Math.round((100 * player.wins) / (player.wins + player.losses))}% won, ${Math.round((100 * player.losses) / (player.wins + player.losses))}% lost` : "no win rate yet"}</small>
         <ul className="prof-hist">
           {hist.length === 0 && <li className="none">No ranked matches yet.</li>}
           {hist.map((m) => (

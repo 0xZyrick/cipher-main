@@ -9,7 +9,11 @@ export const GAME_ADDRESS: string =
 /** Sepolia STRK. Only used by the SDK's getBalance. */
 export const STRK = "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d";
 export const GATEWAY_PROJECT = "zap";
-export const GAME_ENTRYPOINTS = ["start_match", "settle_match", "abandon_match", "link_account"];
+export const GAME_ENTRYPOINTS = [
+  "start_match", "settle_match", "abandon_match", "link_account",
+  // duels (two real players)
+  "create_duel", "cancel_duel", "join_duel", "resign_duel", "settle_duel", "submit_duel_result", "challenge_duel", "answer_duel", "claim_duel_timeout", "expire_duel",
+];
 
 export const chainConfig = () => ({
   rpcUrl: need("VITE_RPC_URL", import.meta.env.VITE_RPC_URL),

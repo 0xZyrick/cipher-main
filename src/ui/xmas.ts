@@ -7,8 +7,10 @@ export function xmasInSeason(now = new Date()): boolean {
   const m = now.getMonth(), d = now.getDate();
   return (m === 11 && d >= 22) || (m === 0 && d <= 2);
 }
-export function xmasOff(): boolean {
-  try { return localStorage.getItem(KEY) === "1"; } catch { return false; }
+/** The player's choice if they made one, otherwise on only in season. */
+export function xmasOn(): boolean {
+  try { const v = localStorage.getItem(KEY); if (v) return v === "0"; } catch { /* private mode */ }
+  return xmasInSeason();
 }
 export function setXmasOff(off: boolean): void {
   try { localStorage.setItem(KEY, off ? "1" : "0"); } catch { /* private mode */ }

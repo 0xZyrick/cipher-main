@@ -1,3 +1,4 @@
+import { cardImg } from "../skin.ts";
 // Battle screen: the board is a table. Cards are placed, slid and fought on it directly.
 // Rendering uses a staged `view` of the board while the engine state advances instantly; every animation is
 // awaited, so the next move only starts when the last one has really finished.
@@ -9,7 +10,7 @@ import {
 import { legalMoves } from "../../game/board.ts";
 import { EXT_BAND, HOME_START, ORDER_COST, TOWER } from "../../game/board.ts";
 import { COMMANDERS, MISSIONS } from "../../game/missions.ts";
-import { BOARD_W, RANK_NAME } from "../../game/ranks.ts";
+import { BOARD_W, RANK_NAME, RANK_VALUE } from "../../game/ranks.ts";
 import { sound } from "../../audio/sound.ts";
 import { Brass, CardFace, LoadingStatus } from "../components.tsx";
 import { BrassCorners, ConfirmModal, Icon, IconBtn, ProfileTag, SettingsModal, portraitFor, type SettingsProps } from "../hud.tsx";
@@ -17,7 +18,7 @@ import { BOTS } from "../../rating/elo.ts";
 import { ready, BOOM_SHEET } from "../preload.ts";
 import { humanError } from "../../errors.ts";
 import type { RankedMatch } from "../../chain/rankedMatch.ts";
-import { boxOf, clearFx, destroy, flip, ghost, nextFrame, scaleTo, scorch, sideCard, slide, smokeAt, verdict, wait, type Box } from "../fx.ts";
+import { boxOf, caption, clearFx, destroy, dimIn, dust, flip, fly, ghost, nextFrame, rankShield, scorch, slide, smokeAt, stageLayout, vsEmblem, wait } from "../fx.ts";
 import type { BattleConfig, BattleEvent, BattleState, Board, OrderId, Piece } from "../../game/types.ts";
 
 const DIRS = ["◀", "▶", "▲", "▼"];
@@ -42,12 +43,15 @@ function dirLabel(from: number, to: number): string {
   if (dr === 0) return dc < 0 ? DIRS[0] : DIRS[1];
   return dr < 0 ? DIRS[2] : DIRS[3];
 }
-const img = (t: string) => `/assets/card_${t}.webp`;
+const img = cardImg;
 /** A tiny stable tilt per card, so the hand looks dealt rather than printed on a grid. */
 const tilt = (id: number | string) => {
   const n = typeof id === "number" ? id : String(id).split("").reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
   return `${(((n * 7919) % 17) - 8) * 0.14}deg`;
 };
+
+/** What the rank shield says: the strength number, or HQ and B for the two cards that have none. */
+const shieldText = (p: Piece) => (p.t === "flag" ? "HQ" : p.t === "bomb" ? "B" : String(RANK_VALUE[p.t]));
 
 /** The jagged line across the middle of the table: contested ground. */
 function Frontline() {
@@ -83,6 +87,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   const [order, setOrder] = useState<OrderId | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [briefed, setBriefed] = useState(false);
   const [peeks, setPeeks] = useState<Set<string>>(new Set());
   const peeksRef = useRef(peeks);
   peeksRef.current = peeks;
@@ -253,7 +258,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     let tx: string | undefined;
     if (remote) {
       setBusy(true);
-      setStatus("Recording your forfeit on Starknet…");
+      setStatus("Saving your result…");
       try {
         tx = await remote.abandon();
       } catch (e) {
@@ -277,6 +282,15 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     const p = viewRef.current[from];
     const fb = tileBox(from);
     const tb = tileBox(to);
+    if (hud.settings.anim === false) {
+      sound.play("move");
+      setV((n) => {
+        n[to] = n[from];
+        n[from] = null;
+      });
+      await wait(110);
+      return;
+    }
     if (!p || !fb || !tb) {
       setV((n) => {
         n[to] = n[from];
@@ -303,125 +317,180 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   };
 
   /**
-   * Two cards meet on the table. The attacker slides in and strikes; hidden cards flip face up where they lie;
-   * a paper tag gives the verdict; the loser cracks, blows up, smokes and scatters; the winner takes the square
-   * (enemy cards flip back down). Resolves only when everything has finished.
+   * A clash. Both cards rise out of their squares onto a stage in the middle of the screen, face to face with a VS
+   * between them. Anything hidden turns over at the same moment, so both ranks are public, the shields land, and a
+   * caption names the result. The loser breaks apart, the winner flies back to its square (enemy cards turn face down
+   * again: nothing is marked, players remember what they saw). With animations off the same information is shown on
+   * the stage without any flight, flip or blast. Tapping anywhere cuts the pauses short.
    */
   const animateClash = async (e: BattleEvent) => {
     await ready(BOOM_SHEET);
     const A = e.attacker!, D = e.defender!;
     const from = e.from!, to = e.to!;
     const fb = tileBox(from), tb = tileBox(to);
-    if (!fb || !tb) {
+    const animOn = hud.settings.anim !== false;
+    const winner = e.result === "a" ? A : e.result === "d" ? D : null;
+    const settle = () => {
+      const live = winner && s.board[to]?.id === winner.id ? s.board[to] : winner;
       setV((n) => {
         n[from] = null;
-        n[to] = e.result === "a" ? A : e.result === "d" ? D : null;
+        n[to] = live;
       });
+    };
+    if (!fb || !tb) {
+      settle();
       return;
     }
     const bomb = D.t === "bomb";
     const aSeen = isShown(A), dSeen = isShown(D);
-    const ga = ghost(fb, face(A, aSeen));
-    const gd = ghost(tb, face(D, dSeen));
+    const tone = (p: Piece) => (p.side === 1 ? "mine" : "foe") as "mine" | "foe";
+    const st = stageLayout();
+    let skipped = false;
+    const onTap = () => { skipped = true; };
+    window.addEventListener("pointerdown", onTap);
+    const pause = (ms: number) => (skipped ? Promise.resolve() : wait(ms));
+
+    // what the caption says once it is over
+    const special = bomb ? (e.result === "a" ? "Bomb defused" : "BOOM. It was a bomb")
+      : A.t === "spy" && e.result === "a" && (D.t === "marshal" || D.t === "general") ? "Spy strike" : "";
+    const lost = e.result === "a" ? D : A;
+    const line = special
+      || (D.t === "flag" ? e.msg! : e.result === "both" ? "Both cards fall" : `${RANK_NAME[lost.t]} has been defeated`);
+    const revealed = [!aSeen ? A : null, !dSeen ? D : null].filter((p): p is Piece => !!p);
+    const revealLine = revealed.length
+      ? `${revealed.map((p) => RANK_NAME[p.t]).join(" and ")} revealed!`
+      : `${RANK_NAME[A.t]} vs ${RANK_NAME[D.t]}`;
+
+    const ga = ghost(fb, face(A, animOn ? aSeen : true));
+    const gd = ghost(tb, face(D, animOn ? dSeen : true));
     ga.style.rotate = tilt(A.id);
     gd.style.rotate = tilt(D.id);
     if (A.k) ga.dataset.k = "▲".repeat(Math.min(A.k, 3));
     if (D.k) gd.dataset.k = "▲".repeat(Math.min(D.k, 3));
+    ga.classList.add("stage", tone(A));
+    gd.classList.add("stage", tone(D));
     setV((n) => {
       n[from] = null;
       n[to] = null;
     });
     await nextFrame();
     await nextFrame();
+    const dimmer = dimIn();
+    setReveal(true);
 
-    // strike: the attacker lands against the defender's square
-    const dx = fb.x - tb.x, dy = fb.y - tb.y;
-    const contact: Box = Math.abs(dx) > Math.abs(dy)
-      ? { ...tb, x: tb.x + Math.sign(dx) * tb.w * 0.7 }
-      : { ...tb, y: tb.y + Math.sign(dy || 1) * tb.h * 0.7 };
-    await slide(ga, contact, { ms: 340, lift: 1.05, settle: false });
-    sound.play("attack");
-    setShake(true);
-    setTimeout(() => setShake(false), 320);
+    try {
+      if (!animOn) {
+        // calm version: both cards face up on the stage, shields shown, a caption, a moment to read it
+        ga.style.cssText += `;left:${st.a.x}px;top:${st.a.y}px;width:${st.a.w}px;height:${st.a.h}px;rotate:0deg`;
+        gd.style.cssText += `;left:${st.d.x}px;top:${st.d.y}px;width:${st.d.w}px;height:${st.d.h}px;rotate:0deg`;
+        rankShield(ga, shieldText(A), tone(A), false);
+        rankShield(gd, shieldText(D), tone(D), false);
+        ga.classList.add(e.result === "a" ? "win" : e.result === "d" ? "lose" : "draw");
+        gd.classList.add(e.result === "d" ? "win" : e.result === "a" ? "lose" : "draw");
+        const cap = caption(st.capY, `${RANK_NAME[A.t]} attacks ${RANK_NAME[D.t]}: ${line}`);
+        sound.play("attack");
+        await pause(1300);
+        void cap.remove();
+        await dimmer.out();
+        setReveal(false);
+        settle();
+        await nextFrame();
+        await nextFrame();
+        return;
+      }
 
-    // the reveal moment: the table goes dark, both cards rise, one beat of silence, then they turn
-    const hidden = !aSeen || !dSeen;
-    if (hidden) {
-      setReveal(true);
-      await Promise.all([scaleTo(ga, 1.3, 300), scaleTo(gd, 1.3, 300)]);
-      await wait(450);
-      sound.play("stamp");
-    }
-    const reveal: Promise<void>[] = [];
-    if (!aSeen) reveal.push(flip(ga, face(A, true)));
-    else reveal.push(scaleTo(ga, 1.12, 260));
-    if (!dSeen) reveal.push(flip(gd, face(D, true)));
-    else reveal.push(scaleTo(gd, 1.12, 260));
-    await Promise.all(reveal);
-    const special = bomb ? (e.result === "a" ? "Bomb defused" : "BOOM. It was a bomb")
-      : A.t === "spy" && e.result === "a" && (D.t === "marshal" || D.t === "general") ? "Spy strike" : "";
-    if (special) {
-      sound.play("boomlow");
+      // 1. lift: both cards rise out of their squares onto the stage
+      sound.play("move");
+      ga.style.rotate = "0deg";
+      gd.style.rotate = "0deg";
+      await Promise.all([fly(ga, st.a, 300), fly(gd, st.d, 300)]);
+
+      // 2. face-off: VS, a caption, hidden cards tremble, a low pulse
+      const vs = vsEmblem(st.vs);
+      const cap = caption(st.capY, `${aSeen ? RANK_NAME[A.t] : "A hidden card"} attacks ${dSeen ? RANK_NAME[D.t] : "a hidden card"}…`);
+      if (!aSeen) ga.classList.add("charge");
+      if (!dSeen) gd.classList.add("charge");
+      sound.play("pulse");
+      await pause(430);
+
+      // 3. impact and reveal: hidden cards turn over together, then the rank shields land
+      sound.play("attack");
       setShake(true);
       setTimeout(() => setShake(false), 320);
-    }
-    const tag = verdict(special || e.msg!, contact, tb);
-
-    // both fighters also stand beside the board: theirs on the left, yours on the right
-    const table = boxOf(boardRef.current)!;
-    const beside = (p: Piece) => sideCard(face(p, true), RANK_NAME[p.t], p.side === 1 ? "right" : "left", table);
-    const sa = beside(A), sd = beside(D);
-    await wait(900);
-
-    // the loser(s) break apart on the table
-    const blast = bomb ? 2.5 : e.result === "both" ? 2.1 : 1.8;
-    const loud = bomb || e.result === "both";
-    setTimeout(() => {
-      if (loud) {
-        sound.play("explosion");
-        sound.play("boomlow");
+      const turns: Promise<void>[] = [];
+      if (!aSeen) turns.push(flip(ga, face(A, true), { ms: 440, scale: 1 }));
+      if (!dSeen) turns.push(flip(gd, face(D, true), { ms: 440, scale: 1 }));
+      if (turns.length) {
+        sound.play("flip");
+        await Promise.all(turns);
       }
-    }, 430);
-    const breaking: Promise<void>[] = [];
-    if (e.result === "d" || e.result === "both") breaking.push(destroy(ga, { blast }));
-    if (e.result === "a" || e.result === "both") breaking.push(destroy(gd, { blast, fire: !(bomb && e.result === "a") }));
-    // the loser's side card scatters with it
-    if (e.result === "d" || e.result === "both") breaking.push(destroy(sa, { blast: 1.1 }));
-    if (e.result === "a" || e.result === "both") breaking.push(destroy(sd, { blast: 1.1, fire: !(bomb && e.result === "a") }));
-    if (bomb && e.result === "d") scorch(tb); // the bomb itself stays, blackened
-    await Promise.all(breaking);
-    setReveal(false);
-    const fallen = [e.result !== "a" ? A : null, e.result !== "d" ? D : null]
-      .find((p) => p && (p.t === "marshal" || p.t === "general"));
-    if (foe && fallen) setSay(fallen.side === 0 ? foe.hurt : foe.gloat);
+      ga.classList.remove("charge");
+      gd.classList.remove("charge");
+      rankShield(ga, shieldText(A), tone(A));
+      rankShield(gd, shieldText(D), tone(D));
+      sound.play("rank");
+      cap.set(revealLine);
+      await pause(620);
 
-    // the winner takes the square; enemy cards flip back down
-    const winnerGhost = e.result === "a" ? ga : e.result === "d" ? gd : null;
-    const winner = e.result === "a" ? A : e.result === "d" ? D : null;
-    void tag.remove();
-    if (winnerGhost && winner) {
-      await scaleTo(winnerGhost, 1, 200);
-      if (e.result === "a") await slide(winnerGhost, tb, { ms: 300, lift: 1.05 });
-      if (!isShown(winner)) await flip(winnerGhost, face(winner, false), { scale: 1 });
+      // 4. verdict: the winner glows, the loser dims, the caption says what happened
+      ga.classList.add(e.result === "a" ? "win" : e.result === "d" ? "lose" : "draw");
+      gd.classList.add(e.result === "d" ? "win" : e.result === "a" ? "lose" : "draw");
+      cap.set(line);
+      if (special) {
+        sound.play("boomlow");
+        setShake(true);
+        setTimeout(() => setShake(false), 320);
+      }
+      await pause(special ? 700 : 560);
+
+      // 5. the loser breaks apart where it stands
+      const blast = (bomb ? 2.5 : e.result === "both" ? 2.1 : 1.8) * 0.8;
+      if (bomb || e.result === "both") {
+        setTimeout(() => {
+          sound.play("explosion");
+          sound.play("boomlow");
+        }, 430);
+      }
+      vs.remove();
+      setTimeout(() => void cap.remove(), 380);
+      setTimeout(() => void dimmer.out(), 220);
+      const breaking: Promise<void>[] = [];
+      if (e.result === "d" || e.result === "both") breaking.push(destroy(ga, { blast }));
+      if (e.result === "a" || e.result === "both") breaking.push(destroy(gd, { blast, fire: !(bomb && e.result === "a") }));
+      if (bomb && e.result === "d") scorch(tb); // the bomb itself stays, blackened
+      await Promise.all(breaking);
+      setReveal(false);
+      const fallen = [e.result !== "a" ? A : null, e.result !== "d" ? D : null]
+        .find((p) => p && (p.t === "marshal" || p.t === "general"));
+      if (foe && fallen) setSay(fallen.side === 0 ? foe.hurt : foe.gloat);
+
+      // 6. the winner flies back to the square; enemy cards turn face down again
+      const wg = e.result === "a" ? ga : e.result === "d" ? gd : null;
+      if (wg && winner) {
+        wg.querySelectorAll(".fx-shield").forEach((x) => x.remove());
+        wg.classList.remove("stage", "mine", "foe", "win");
+        await fly(wg, tb, 280);
+        wg.style.rotate = tilt(winner.id);
+        dust(tb, 0.6);
+        if (!isShown(winner)) await flip(wg, face(winner, false), { scale: 1 });
+      }
+      settle();
+      await nextFrame();
+      await nextFrame();
+      await wait(260); // a beat on the table before the next move
+    } finally {
+      window.removeEventListener("pointerdown", onTap);
+      setReveal(false);
+      ga.remove();
+      gd.remove();
     }
-    const live = winner && s.board[to]?.id === winner.id ? s.board[to] : winner;
-    setV((n) => {
-      n[to] = live;
-    });
-    await nextFrame();
-    await nextFrame();
-    ga.remove();
-    gd.remove();
-    sa.remove();
-    sd.remove();
-    await wait(380); // a beat on the table before the next move
   };
 
   // ---------- the full round ----------
   /** Ranked only: sign the finished game off on Starknet, then show the result. */
   const settleRemote = async () => {
     setSettleError(null);
-    setStatus("Settling on Starknet…");
+    setStatus("Saving your result…");
     try {
       const tx = await remote!.settle();
       onEnd(battleOutcome(s), s, tx);
@@ -616,11 +685,21 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   // ---------- deploy: only your two rows, on the table ----------
   if (s.phase === "deploy") {
     return (
-      <div className="screen wide deploy-screen" id="battle-screen">
+      <div className="screen wide deploy-screen" id="battle-screen" onPointerDown={() => { if (dealing) setDealing(false); }}>
         <div className="hud-top"><div />{hudRight}</div>
         <div className="deploy-stage" aria-busy={starting}>
           <div className="board-wrap deploy-wrap">
             <BrassCorners />
+            {!briefed && (
+              <div className="brief-pop" role="dialog" aria-modal="true" aria-label="Your objective">
+                <div>
+                  <p>Your objective</p>
+                  <h2>{MISSIONS[s.mission].objective}</h2>
+                  <p>Enemy cards stay hidden until they clash. Arrange your army, then deploy.</p>
+                  <Brass kind="big" onClick={() => setBriefed(true)}>Got it</Brass>
+                </div>
+              </div>
+            )}
             <section id="board" className="deploy-board" aria-label="Your formation">
               {view.slice(HOME_START).map((p, k) => {
                 const i = HOME_START + k;
@@ -639,7 +718,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
             </section>
           </div>
           {starting
-            ? <LoadingStatus label={status0 || "Preparing your army…"} />
+            ? <LoadingStatus label={"Preparing for battle"} />
             : hint && <p className="deploy-prompt" aria-live="polite">{hint}</p>}
           <div className="deploy-actions">
             <Brass kind="alt" onClick={doReshuffle} disabled={starting}>Reshuffle</Brass>
@@ -697,7 +776,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
               );
             }}
           >
-            <img src={`/assets/order_${o}.webp`} alt="" aria-hidden="true" />
+            <img src={`/assets/army/order_${o}.svg`} alt="" aria-hidden="true" />
             <span className="ord-txt"><b>{ORDER_INFO[o].name}</b><small>{ORDER_INFO[o].text}</small></span>
             <em>{ORDER_COST[o]}</em>
           </button>
@@ -737,6 +816,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
                 s.smoke?.i === i ? " smoke" : "",
                 p && p.vip && s.mission === "extraction" ? " vip" : "",
                 p && p.k ? " vet" : "",
+                p && !show && p.moved ? " tell-moved" : "",
                 !p && s.gifts?.includes(i) ? " gift" : "",
               ].filter(Boolean).join(" ");
               return (
@@ -747,7 +827,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
                   className={cls}
                   dataK={p && p.k ? "▲".repeat(Math.min(p.k, 3)) : undefined}
                   dataDir={moves.includes(i) ? dirLabel(sel!, i) : undefined}
-                  ariaLabel={p ? (show ? RANK_NAME[p.t] : "Hidden enemy card") : isHz ? "Crate" : `Empty, column ${(i % BOARD_W) + 1}, row ${Math.floor(i / BOARD_W) + 1}`}
+                  ariaLabel={p ? (show ? RANK_NAME[p.t] : p.moved ? "Hidden enemy card, has moved" : "Hidden enemy card") : isHz ? "Crate" : `Empty, column ${(i % BOARD_W) + 1}, row ${Math.floor(i / BOARD_W) + 1}`}
                   onClick={() => {
                     if (over || busy) return;
                     tapBattle(i);

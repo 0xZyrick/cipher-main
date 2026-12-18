@@ -1,6 +1,7 @@
 import { humanError } from "./errors.ts";
 
 const GENERAL_ERROR = "We couldn't complete that action. Please try again.";
+const LOADING = "Loading gameplay… this is taking a little longer than usual. Please try again in a moment.";
 let pass = 0;
 let fail = 0;
 function check(name: string, cond: boolean) {
@@ -16,12 +17,12 @@ function check(name: string, cond: boolean) {
 check(
   "session policy errors become player guidance",
   humanError(new Error("SessionPolicyError: contract 0x6687b6dd5bdce0534ca8c2355906e3f0ce979babdceb4149f670472e2a843f3 is outside the session")) ===
-    "Your game session needs refreshing. Reload the game and start a new match.",
+    LOADING,
 );
 check(
   "network errors become connection guidance",
   humanError(new TypeError("Failed to fetch")) ===
-    "We couldn't connect to the game service. Check your internet connection and try again.",
+    LOADING,
 );
 check(
   "security warnings remain specific",

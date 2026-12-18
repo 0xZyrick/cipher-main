@@ -18,7 +18,7 @@ export interface CampaignSave {
 export interface SaveData {
   version: 2; // 2: the 8x6 rules; older rosters do not fit
   profile: { name: string; guest: boolean; wallet: string | null; signedIn: boolean };
-  settings: { sfx: boolean; music: boolean };
+  settings: { sfx: boolean; music: boolean; /** Clash and move animations. Absent on older saves, which count as on. */ anim?: boolean };
   campaign: CampaignSave | null;
   stats: { battlesWon: number; battlesLost: number };
   /** Commander career XP; absent on older saves. */
@@ -31,7 +31,7 @@ export function freshSave(): SaveData {
   return {
     version: 2,
     profile: { name: "", guest: true, wallet: null, signedIn: false },
-    settings: { sfx: true, music: true },
+    settings: { sfx: true, music: true, anim: true },
     campaign: null,
     stats: { battlesWon: 0, battlesLost: 0 },
   };

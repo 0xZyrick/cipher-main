@@ -66,17 +66,17 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
     setPhase("starting");
     setError(null);
     try {
-      setStep("Preparing your wallet…");
+      setStep("Loading gameplay…");
       const wallet = await openWallet(id);
       walletRef.current = wallet;
-      setStep("Preparing your session key. It may take a minute if it needs updating…");
+      setStep("Loading gameplay… this can take a minute the first time.");
       await ensureSession(wallet);
       const game = new OnchainGame({ matchUrl: chainConfig().matchUrl, token: session.accessToken, address: id.address }, ranks);
       setStep("Securing your army…");
       await game.create();
-      setStep("Sending your match to the game network…");
+      setStep("Setting up your match…");
       const tx = await wallet.execute([{ contractAddress: GAME_ADDRESS, entrypoint: "start_match", calldata: game.startCalldata() }]);
-      setStep("Waiting for the game network to confirm…");
+      setStep("Loading gameplay…");
       const id2 = startedMatchId(await confirmed(tx.transactionHash));
       await game.started(id2);
       gameRef.current = game;
@@ -147,7 +147,7 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
     try {
       setStep("Checking the match result…");
       finRef.current ??= await game.finish();
-      setStep("Waiting for the game network to record the result…");
+      setStep("Saving your result…");
       const tx = await wallet.execute([{ contractAddress: GAME_ADDRESS, entrypoint: "settle_match", calldata: finRef.current.calldata }]);
       await confirmed(tx.transactionHash);
       setResult({ winner: winnerRef.current, tx: tx.transactionHash });
@@ -162,7 +162,7 @@ export function OnchainBattle({ onExit, onSettled }: { onExit: () => void; onSet
     if (!retreating) { setRetreating(true); setHint("Tap again to confirm. Counts as a loss."); return; }
     const game = gameRef.current!;
     setPhase("settling");
-    setStep("Recording your retreat on Starknet…");
+    setStep("Saving your result…");
     try {
       const tx = await walletRef.current!.execute([{ contractAddress: GAME_ADDRESS, entrypoint: "abandon_match", calldata: [String(game.matchId)] }]);
       await confirmed(tx.transactionHash);

@@ -65,8 +65,9 @@ export interface SettingsExtra {
   onReset: () => void;
 }
 export interface SettingsProps {
-  sfx: boolean; music: boolean; theme: Theme; analyticsOn: boolean;
-  onSfx: () => void; onMusic: () => void; onTheme: () => void; onAnalytics: () => void;
+  sfx: boolean; music: boolean; anim: boolean; theme: Theme; analyticsOn: boolean;
+  onSfx: () => void; onMusic: () => void; onAnim: () => void; onTheme: () => void; onAnalytics: () => void;
+  skin: "army" | "animals"; festive: boolean; onSkin: () => void; onFestive: () => void;
   onInstall: () => void; installMessage: string | null; installed: boolean;
   onRestart?: () => void; onClose: () => void;
   /** Home only: account, record, sign out and reset. */
@@ -84,12 +85,15 @@ export function SettingsModal(p: SettingsProps) {
       <div className="set-list">
         <Row label="Sound effects" on={p.sfx ? "On" : "Off"} onClick={p.onSfx} />
         <Row label="Music" on={p.music ? "On" : "Off"} onClick={p.onMusic} />
+        <Row label="Animations" on={p.anim ? "On" : "Off"} onClick={p.onAnim} />
         <Row label="Add to Home Screen" on={p.installed ? "Installed" : "Add"} onClick={p.onInstall} disabled={p.installed} />
         {p.installMessage && <div className="set-row static" role="status"><span>{p.installMessage}</span></div>}
         {p.onRestart && <Row label="Restart this battle" on="Restart" onClick={p.onRestart} />}
         {x && (x.signedIn
           ? <Row label={x.account} on="Sign out" onClick={() => { p.onClose(); x.onSignOut(); }} />
           : <Row label="Guest" on="Sign in" onClick={() => { p.onClose(); x.onSignIn(); }} />)}
+        <Row label="Cards" on={p.skin === "army" ? "Army" : "Animals"} onClick={p.onSkin} />
+        <Row label="Christmas" on={p.festive ? "On" : "Off"} onClick={p.onFestive} />
         <button className="set-row more" onClick={() => setMore((m) => !m)} aria-expanded={more}><span>More…</span><b>{more ? "−" : "+"}</b></button>
         {more && (
           <>
@@ -110,9 +114,8 @@ export function SettingsModal(p: SettingsProps) {
 /** The four portraits. A match gives each side a different one. */
 export const PORTRAITS = ["garrison", "fortress", "blitz", "shadow"] as const;
 export function portraitFor(name: string, taken: string): string {
-  const free = PORTRAITS.filter((x) => x !== taken);
-  const h = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  return `/assets/profile_${free[h % free.length]}.webp`;
+  void name; void taken;
+  return "/assets/army/player.webp";
 }
 
 /** Battle side-rail profile: the name sits above the portrait in a disabled plate (never clickable). Grey when it is not their move. */

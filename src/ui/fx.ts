@@ -343,5 +343,92 @@ export function verdict(msg: string, a: Box, b: Box): { remove: () => Promise<vo
   return { remove: () => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: "forwards" }).finished.then(() => el.remove()) };
 }
 
+// ---------- the clash stage: both cards rise out of the board and meet in the centre ----------
+const SHIELD_FILL: Record<string, string> = { mine: "linear-gradient(160deg,#5aa8ff,#143a86)", foe: "linear-gradient(160deg,#b45cff,#35125f)" };
+
+/** Where the two fighters stand on the stage: attacker on the left, defender on the right, centred on the screen. */
+export function stageLayout(): { a: Box; d: Box; vs: Box; capY: number } {
+  const w = Math.max(88, Math.min(230, innerWidth * 0.4, innerHeight * 0.36 * 0.75));
+  const h = w / 0.75;
+  const gap = Math.max(14, w * 0.3);
+  const cx = innerWidth / 2;
+  const y = Math.max(54, innerHeight * 0.45 - h / 2);
+  return {
+    a: { x: cx - gap / 2 - w, y, w, h },
+    d: { x: cx + gap / 2, y, w, h },
+    vs: { x: cx - w * 0.3, y: y + h / 2 - w * 0.3, w: w * 0.6, h: w * 0.6 },
+    capY: Math.min(innerHeight - 64, y + h + Math.max(26, w * 0.2)),
+  };
+}
+
+/** The table goes dark around the stage. */
+export function dimIn(): { out: () => Promise<void> } {
+  const el = document.createElement("div");
+  el.className = "fx-dim";
+  layer().appendChild(el);
+  void el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, fill: "forwards", easing: "ease-out" });
+  return { out: () => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).finished.then(() => el.remove()) };
+}
+
+/** Move and resize a loose card to a new box (the stage, or back to its square). It lifts on the way. */
+export async function fly(g: HTMLElement, to: Box, ms = 300): Promise<void> {
+  const f = { x: parseFloat(g.style.left), y: parseFloat(g.style.top), w: parseFloat(g.style.width), h: parseFloat(g.style.height) };
+  g.style.transformOrigin = "0 0";
+  await anim(g, [
+    { transform: "translate(0,0) scale(1,1)", filter: "drop-shadow(3px 5px 4px #000a)" },
+    { transform: `translate(${(to.x - f.x) * 0.5}px,${(to.y - f.y) * 0.5 - 14}px) scale(${1 + (to.w / f.w - 1) * 0.5},${1 + (to.h / f.h - 1) * 0.5})`, filter: "drop-shadow(10px 18px 12px #0009)", offset: 0.5 },
+    { transform: `translate(${to.x - f.x}px,${to.y - f.y}px) scale(${to.w / f.w},${to.h / f.h})`, filter: "drop-shadow(3px 5px 4px #000a)" },
+  ], { duration: ms, easing: "cubic-bezier(.3,.7,.3,1)" });
+  g.getAnimations().forEach((a) => a.cancel());
+  g.style.left = `${to.x}px`;
+  g.style.top = `${to.y}px`;
+  g.style.width = `${to.w}px`;
+  g.style.height = `${to.h}px`;
+  g.style.transform = "";
+  g.style.transformOrigin = "";
+  g.style.filter = "";
+}
+
+/** The gold VS between the two fighters. */
+export function vsEmblem(b: Box): { remove: () => void } {
+  const el = document.createElement("div");
+  el.className = "fx-vs";
+  el.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;font-size:${Math.round(b.w * 0.62)}px`;
+  el.innerHTML = "<i></i><b>VS</b>";
+  layer().appendChild(el);
+  void el.animate([{ opacity: 0, transform: "scale(2.2) rotate(-8deg)" }, { opacity: 1, transform: "scale(0.94) rotate(0)", offset: 0.65 }, { opacity: 1, transform: "scale(1)" }], { duration: 300, fill: "forwards", easing: "ease-out" });
+  return { remove: () => void el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" }).finished.then(() => el.remove()) };
+}
+
+/** A rank shield on the corner of a stage card. It lands with a small impact. */
+export function rankShield(g: HTMLElement, text: string, tone: "mine" | "foe", animate = true): HTMLElement {
+  const w = parseFloat(g.style.width);
+  const el = document.createElement("span");
+  el.className = "fx-shield";
+  el.textContent = text;
+  el.style.background = SHIELD_FILL[tone];
+  el.style.fontSize = `${Math.round(w * (text.length > 1 ? 0.15 : 0.21))}px`;
+  g.appendChild(el);
+  if (animate) void el.animate([{ opacity: 0, transform: "scale(2.6)" }, { opacity: 1, transform: "scale(0.9)", offset: 0.62 }, { opacity: 1, transform: "scale(1)" }], { duration: 280, easing: "ease-out" });
+  return el;
+}
+
+/** The one-line caption under the stage: what is happening, then what it was. */
+export function caption(y: number, text: string): { set: (t: string) => void; remove: () => Promise<void> } {
+  const el = document.createElement("div");
+  el.className = "fx-cap";
+  el.textContent = text;
+  el.style.top = `${y}px`;
+  layer().appendChild(el);
+  void el.animate([{ opacity: 0, transform: "translate(-50%, 8px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 220, fill: "forwards", easing: "ease-out" });
+  return {
+    set: (t) => {
+      el.textContent = t;
+      void el.animate([{ transform: "translate(-50%, 0) scale(1.12)" }, { transform: "translate(-50%, 0) scale(1)" }], { duration: 200, easing: "ease-out" });
+    },
+    remove: () => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" }).finished.then(() => el.remove()),
+  };
+}
+
 export const nextFrame = raf;
 export { wait };

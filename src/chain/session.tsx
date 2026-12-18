@@ -12,6 +12,8 @@ import { humanError } from "../errors.ts";
 
 export type SessionStatus = "off" | "loading" | "signed-out" | "working" | "ready" | "error";
 
+export type LoginMethod = "google" | "email";
+
 export interface Session {
   status: SessionStatus;
   /** What the "working" state is doing, for the login screen. */
@@ -19,7 +21,7 @@ export interface Session {
   error: string | null;
   address: string | null;
   email: string | null;
-  login: () => void;
+  login: (method?: LoginMethod) => void;
   logout: () => Promise<void>;
   /** Privy access token for the match server (Authorization: Bearer ...). Null when signed out. */
   accessToken: () => Promise<string | null>;
@@ -44,7 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       appId={APP_ID}
       config={{
         appearance: { theme: "dark" },
-        loginMethods: ["google"],
+        loginMethods: ["google", "email"],
         embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } },
       }}
     >
@@ -82,7 +84,7 @@ function Derive({ children }: { children: ReactNode }) {
     if (!embeddedAddress) {
       if (busy.current === "create") return;
       busy.current = "create";
-      setStep("Creating your wallet…");
+      setStep("Loading gameplay…");
       createWallet().catch((e: unknown) => {
         busy.current = null;
         console.error("Could not create the embedded wallet", e);
@@ -93,7 +95,7 @@ function Derive({ children }: { children: ReactNode }) {
     if (busy.current === embeddedAddress) return;
     busy.current = embeddedAddress;
     setError(null);
-    setStep("Securing your account…");
+    setStep("Loading gameplay…");
     const sign = () => signMessage({ message: OWNER_KEY_MESSAGE }, { uiOptions: { showWalletUIs: false }, address: embeddedAddress });
     (async () => {
       const first = await sign();
@@ -127,7 +129,7 @@ function Derive({ children }: { children: ReactNode }) {
     error,
     address: identity?.address ?? null,
     email: user?.google?.email ?? null,
-    login: () => login(),
+    login: (method) => (method ? login({ loginMethods: [method] }) : login()),
     logout: doLogout,
     accessToken: () => getAccessToken(),
     identity: () => idRef.current,

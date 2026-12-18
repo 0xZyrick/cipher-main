@@ -1,5 +1,5 @@
 // App: the screen spine — Boot → Login → Home → Normal / Challenge (D1).
-import { setXmasOff, xmasInSeason, xmasOff } from "./ui/xmas.ts";
+import { setXmasOff, xmasInSeason, xmasOn } from "./ui/xmas.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sound } from "./audio/sound.ts";
 import { isAnalyticsEnabled, setAnalyticsEnabled, trackEvent, trackScreenView } from "./analytics/index.ts";
@@ -12,12 +12,15 @@ import { type BattleOutcome } from "./game/engine.ts";
 import type { BattleConfig, BattleState, MissionId, RosterUnit, UpgradeId } from "./game/types.ts";
 import { Boot } from "./ui/screens/Boot.tsx";
 import { Login } from "./ui/screens/Login.tsx";
+import { Ambient } from "./ui/Ambient.tsx";
 import { Home } from "./ui/screens/Home.tsx";
 import { NormalSetup } from "./ui/screens/NormalSetup.tsx";
 import { MapScreen } from "./ui/screens/MapScreen.tsx";
 import { Briefing } from "./ui/screens/Briefing.tsx";
 import { Battle, type BattleHud } from "./ui/screens/Battle.tsx";
 import { Leaderboard } from "./ui/screens/Leaderboard.tsx";
+import { Duel } from "./ui/screens/Duel.tsx";
+import { inviteFromHash } from "./chain/duelChain.ts";
 import { ProfilePanel } from "./ui/ProfilePanel.tsx";
 import { IconBtn, SettingsModal, portraitFor } from "./ui/hud.tsx";
 import { useRating } from "./rating/useRating.ts";
@@ -25,13 +28,14 @@ import { linkGuest } from "./chain/guest.ts";
 import { matchBot, rankFor, type BotId } from "./rating/elo.ts";
 import { RankedMatch } from "./chain/rankedMatch.ts";
 import { Debrief, computeStars, type DebriefData } from "./ui/screens/Debrief.tsx";
+import { getSkin, saveSkin } from "./ui/skin.ts";
 import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
 import { useSession } from "./chain/session.tsx";
 import { chainReady, txLink, warmUpServices } from "./chain/config.ts";
 import { shortAddress } from "./chain/identity.ts";
 import { humanError } from "./errors.ts";
 
-type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "ranked-setup" | "leaderboard";
+type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "ranked-setup" | "leaderboard" | "duel";
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
@@ -73,6 +77,8 @@ export function App() {
   }, [session.address]);
   // a forfeit is recorded while the player is already leaving, so reread on the way back
   useEffect(() => { if (screen === "home" || screen === "leaderboard") void refreshRating(); }, [screen, refreshRating]);
+  // an invite link (#duel=12:0x...) takes a signed-in player straight to that duel
+  useEffect(() => { if (screen === "home" && session.address && inviteFromHash()) setScreen("duel"); }, [screen, session.address]);
   const lastTrackedScreen = useRef<Screen | null>(null);
   useEffect(() => {
     const onBeforeInstall = (event: Event) => {
@@ -141,11 +147,16 @@ export function App() {
     return () => window.removeEventListener("pointerdown", start);
   }, []);
 
+  // Menu music outside a match, the quiet bed during one; the ambient scene motion follows the Animations setting.
+  useEffect(() => { sound.setScene(screen === "battle" || screen === "duel" ? "play" : "menu"); }, [screen]);
+  useEffect(() => { document.documentElement.dataset.anim = save.settings.anim === false ? "off" : "on"; }, [save.settings.anim]);
+
   const perks = perksFor(save.career?.xp ?? 0);
   useEffect(() => { document.body.dataset.table = perks.table; }, [perks.table]);
 
-  const [festiveOff, setFestiveOff] = useState(xmasOff);
-  const festive = xmasInSeason() && !festiveOff;
+  const [festiveOff, setFestiveOff] = useState(() => !xmasOn());
+  const [skin, setSkin] = useState(getSkin);
+  const festive = !festiveOff;
   useEffect(() => { document.body.toggleAttribute("data-xmas", festive); }, [festive]);
 
   const randSeed = () => (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
@@ -415,12 +426,16 @@ export function App() {
     retreat();
   };
   const settingsProps = {
-    sfx: save.settings.sfx, music: save.settings.music, theme, analyticsOn,
+    sfx: save.settings.sfx, music: save.settings.music, anim: save.settings.anim !== false, theme, analyticsOn,
     onInstall: () => void addToHomeScreen(), installMessage, installed,
     onSfx: () => update((d) => ({ ...d, settings: { ...d.settings, sfx: !d.settings.sfx } })),
     onMusic: () => update((d) => ({ ...d, settings: { ...d.settings, music: !d.settings.music } })),
+    onAnim: () => update((d) => ({ ...d, settings: { ...d.settings, anim: d.settings.anim === false } })),
     onTheme: () => setTheme((x) => (x === "table" ? "blueprint" : "table")),
     onAnalytics: toggleAnalytics,
+    skin, festive,
+    onSkin: () => { const next = skin === "army" ? "animals" : "army"; saveSkin(next); setSkin(next); },
+    onFestive: () => { setXmasOff(!festiveOff); setFestiveOff(!festiveOff); },
   };
   const battleHud: BattleHud = { name: myName, ranked: ctx?.mode === "ranked", settings: settingsProps, onRestart: restartBattle, onExit: exitBattle };
 
@@ -429,6 +444,7 @@ export function App() {
 
   return (
     <>
+      {screen !== "battle" && screen !== "duel" && screen !== "login" && <Ambient />}
       {(screen === "normal-setup" || screen === "map" || screen === "briefing" || screen === "ranked-setup") && (
         <nav className="topnav" aria-label="Game controls">
           <IconBtn label="Settings" icon="gear" onClick={() => setSettingsOpen(true)} />
@@ -468,9 +484,11 @@ export function App() {
           onNormal={() => setScreen("normal-setup")}
           onChallenge={startCampaign}
           onLeaderboard={() => setScreen("leaderboard")}
+          onMultiplayer={() => (session.address ? setScreen("duel") : setScreen("login"))}
         />
       )}
 
+      {screen === "duel" && <Duel onExit={() => { if (window.location.hash.startsWith("#duel=")) history.replaceState(null, "", window.location.pathname); setScreen("home"); }} />}
       {screen === "leaderboard" && <Leaderboard me={rating.player} onBack={() => setScreen("home")} />}
       {profileOpen && rating.player && <ProfilePanel player={rating.player} portrait={portraitFor(myName, "")} onClose={() => setProfileOpen(false)} />}
       {settingsOpen && (

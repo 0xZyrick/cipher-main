@@ -30,7 +30,7 @@ export function Leaderboard({ me, onBack }: { me: PlayerRating | null; onBack: (
       <b className="pos">{String(pos).padStart(2, "0")}</b>
       <Insignia rank={rankFor(p.rating).id} size={38} />
       <span className="who"><b>{isMe(p.id) ? "You" : p.name}</b><small>{rankFor(p.rating).name}</small></span>
-      <b className="rt">{p.rating.toLocaleString("en-US")}</b>
+      <b className="rt"><img className="coin" src="/assets/ui/rp.webp" alt="RP" />{p.rating.toLocaleString("en-US")}</b>
     </li>
   );
   return (
@@ -39,7 +39,7 @@ export function Leaderboard({ me, onBack }: { me: PlayerRating | null; onBack: (
         <h1>Command Leaderboard</h1>
         <ol>
           {rows === null && <li className="empty">Loading…</li>}
-          {rows?.length === 0 && <li className="empty">{failed || !boardAvailable() ? "The leaderboard could not be reached. Try again shortly." : "No ranked players yet. Win a Ranked match to take the first place."}</li>}
+          {rows?.length === 0 && <li className="empty">{failed || !boardAvailable() ? "Loading rankings… please check back in a moment." : "No ranked players yet. Win a Ranked match to take the first place."}</li>}
           {rows?.map((p, i) => <Row key={p.id} p={p} pos={i + 1} />)}
           {rows && me && !mine && position !== null && <><li className="gap">· · ·</li><Row p={me} pos={position} /></>}
         </ol>

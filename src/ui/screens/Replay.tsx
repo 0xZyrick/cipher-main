@@ -1,3 +1,4 @@
+import { cardImg } from "../skin.ts";
 // The three biggest clashes of the battle, played back one at a time.
 import { useEffect, useState } from "react";
 import { RANK_NAME } from "../../game/ranks.ts";
@@ -26,7 +27,7 @@ export function Replay({ log, onClose }: { log: LogLine[]; onClose: () => void }
   }, [n, last]);
   const card = (t: Rank, mine: boolean, out: boolean) => (
     <figure className={`rp-card${out ? " out" : ""}`}>
-      <img src={`/assets/card_${t}.webp`} alt="" />
+      <img src={cardImg(t)} alt="" />
       <figcaption>{mine ? "Your" : "Enemy"} {RANK_NAME[t]}</figcaption>
     </figure>
   );
