@@ -344,7 +344,7 @@ export class DuelGame {
   }
 
   /** After a move is played out: has the side to move lost? If I am it, I say so and show my army. */
-  private async afterMove(by: Side) {
+  private async afterMove(_by: Side) {
     if (!this.over && this.toMove === this.side && legalMoves(this.mirror as Board, this.side, this.terms.layout, raining(this.terms.mission, this.moves.length)).length === 0) {
       this.over = { winner: other(this.side), reason: "You have no legal move" };
     }
