@@ -1,6 +1,7 @@
 // Persistence adapter — local guest save now; social login and wallet plug into
 // the same interface later (D10). Everything survives reload via localStorage.
 import type { RosterUnit, UpgradeId } from "../game/types.ts";
+import type { AchievementRecord } from "./achievements.ts";
 
 export interface CampaignSave {
   pos: string | null;
@@ -23,6 +24,8 @@ export interface SaveData {
   stats: { battlesWon: number; battlesLost: number };
   /** Commander career XP; absent on older saves. */
   career?: { xp: number };
+  /** Achievements: the first-match medal and the milestones after it. Absent on older saves. */
+  achievements?: AchievementRecord;
 }
 
 const KEY = "cfc_save_v2";

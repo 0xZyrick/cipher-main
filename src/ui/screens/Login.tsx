@@ -1,6 +1,6 @@
 // Login: art hero on the left (emblem, wordmark, tips), sign-in panel on the right. Guests go straight to deploy;
 // sign-in opens the home screen. Both halves sit on the war-room art, never a flat colour.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { TableScene } from "../components.tsx";
 import { Ambient } from "../Ambient.tsx";
 import { useSession, type LoginMethod } from "../../chain/session.tsx";
@@ -60,8 +60,12 @@ export function Login({ onEnter }: {
         <div className="lg-bg" />
         <Ambient local embers={34} />
         <div className="lg-brand">
-          <img className="lg-emblem" src="/assets/ui/emblem_helmet.webp" alt="" draggable={false} />
-          <img className="lg-word" src="/assets/ui/logo_cipher.webp" alt="Cipher" draggable={false} />
+          <span className="sheen lg-emblem" style={{ "--art": "url(/assets/ui/emblem_helmet.webp)" } as CSSProperties}>
+            <img src="/assets/ui/emblem_helmet.webp" alt="" draggable={false} />
+          </span>
+          <span className="sheen lg-word" style={{ "--art": "url(/assets/ui/logo_cipher.webp)" } as CSSProperties}>
+            <img src="/assets/ui/logo_cipher.webp" alt="Cipher" draggable={false} />
+          </span>
           <div className="lg-tag">STRATEGY <i>•</i> BLUFF <i>•</i> WIN</div>
         </div>
         <ul className="in-tips"><li>Watch which cards move: movers are never bombs or the HQ.</li><li>Every card you reveal is revealed to them too.</li><li>Win battles, climb the ranks.</li></ul>

@@ -8,7 +8,7 @@ const SFX = {
   victory: "/assets/sfx_victory.mp3",
   defeat: "/assets/sfx_defeat.mp3",
 } as const;
-export type SfxName = keyof typeof SFX | "stamp" | "pulse" | "rank" | "flip";
+export type SfxName = keyof typeof SFX | "stamp" | "pulse" | "rank" | "flip" | "unlock" | "warn" | "swoosh";
 
 /** Two music beds. The match track stays ultra low under the sound effects; the menu track is livelier and sits
  *  low but clearly audible. The two crossfade when the player moves between menus and a match. */
@@ -20,6 +20,7 @@ export type MusicScene = keyof typeof MUSIC;
 const FADE_MS = 1400;
 
 const VOLUME: Partial<Record<SfxName, number>> = { boomlow: 1, explosion: 0.85, attack: 0.8 };
+const isFile = (n: SfxName): n is keyof typeof SFX => n in SFX;
 
 class SoundManager {
   private enabled = true;
@@ -92,14 +93,17 @@ class SoundManager {
   play(name: SfxName) {
     if (!this.enabled) return;
     if (name === "stamp") return this.stamp();
-    if (name === "pulse" || name === "rank" || name === "flip") return this.synth(name);
-    const a = new Audio(SFX[name]);
-    a.volume = VOLUME[name] ?? 1;
-    a.play().catch(() => {});
+    if (isFile(name)) {
+      const a = new Audio(SFX[name]);
+      a.volume = VOLUME[name] ?? 1;
+      a.play().catch(() => {});
+      return;
+    }
+    this.synth(name);
   }
 
   /** Small synthesised cues for the clash stage, so no new audio files are needed. */
-  private synth(name: "pulse" | "rank" | "flip") {
+  private synth(name: "pulse" | "rank" | "flip" | "unlock" | "warn" | "swoosh") {
     try {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx ??= new AC();
@@ -130,7 +134,7 @@ class SoundManager {
         out.gain.value = 0.35;
         tone("triangle", 620, 640, 0, 0.14, 0.8);
         tone("triangle", 930, 950, 0.07, 0.2, 0.7);
-      } else {
+      } else if (name === "flip") {
         // card flip: a quick papery swish and a rising shimmer
         out.gain.value = 0.5;
         const len = Math.floor(c.sampleRate * 0.12);
@@ -145,6 +149,36 @@ class SoundManager {
         n.connect(bp).connect(out);
         n.start(t);
         tone("sine", 520, 1500, 0.04, 0.26, 0.25);
+      } else if (name === "unlock") {
+        // achievement unlocked: a rising three-note salute, a chime on top, and a soft medal stamp
+        out.gain.value = 0.62;
+        tone("triangle", 523, 526, 0, 0.26, 0.75);
+        tone("triangle", 659, 662, 0.11, 0.28, 0.75);
+        tone("triangle", 784, 788, 0.22, 0.46, 0.85);
+        tone("sine", 1046, 1050, 0.33, 0.75, 0.45);
+        tone("sine", 1568, 1572, 0.36, 0.6, 0.16);
+        tone("sine", 96, 44, 0.3, 0.2, 0.7);
+      } else if (name === "warn") {
+        // the enemy is about to act: a low brass warning, short and quiet
+        out.gain.value = 0.3;
+        tone("sawtooth", 196, 185, 0, 0.2, 0.5);
+        tone("sine", 98, 92, 0, 0.24, 0.6);
+      } else {
+        // swoosh: a light sweep passing over the artwork
+        out.gain.value = 0.16;
+        const len = Math.floor(c.sampleRate * 0.5);
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+        const n = c.createBufferSource();
+        n.buffer = buf;
+        const bp = c.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = 1.2;
+        bp.frequency.setValueAtTime(900, t);
+        bp.frequency.exponentialRampToValueAtTime(4200, t + 0.5);
+        n.connect(bp).connect(out);
+        n.start(t);
       }
     } catch {
       /* audio blocked: stay silent */

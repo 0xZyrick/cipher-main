@@ -1,13 +1,19 @@
-// Debrief: the victory newspaper and the defeat dossier, shared by both modes (D7).
-// Stars: primary objective, "No Officers Lost" (D: officers survived), "Under 15 Turns" (D4).
+// Debrief: the victory banner and the defeat banner the moment the battle ends, then the report once Starknet
+// has confirmed the result. Stars: primary objective, "No Officers Lost" (D: officers survived), "Under 15 Turns" (D4).
 import { Replay } from "./Replay.tsx";
 import type { LogLine } from "../../game/types.ts";
 import { useEffect, useState } from "react";
 import { battleOutcome } from "../../game/engine.ts";
 import { sound } from "../../audio/sound.ts";
 import type { BattleState } from "../../game/types.ts";
-import { Brass } from "../components.tsx";
+import { BannerArt, Brass, Flares } from "../components.tsx";
 import { careerFor, titleFor } from "../../campaign/career.ts";
+import { AchievementCard } from "../AchievementCard.tsx";
+import type { Achievement } from "../../campaign/achievements.ts";
+
+/** Starknet recording the result while it is already on screen. */
+export type ChainState = "none" | "saving" | "done" | "failed";
+export interface Chain { state: ChainState; /** Why a recording failed, in plain words. */ note: string | null }
 
 export interface DebriefData {
   victory: boolean;
@@ -26,10 +32,16 @@ export interface DebriefData {
   next?: string;
   log?: LogLine[];
   unlocked?: { name: string; text: string }[];
-  /** Ranked only: filled in once the rating is settled. */
-  /** Ranked only: link to the Starknet transaction that recorded the result. */
+  /** Link to the Starknet transaction that recorded the result. */
   txUrl?: string;
+  /** Ranked only: filled in once the rating is settled. */
   rating?: { before: number; after: number; delta: number; opponent: string; promoted: string | null };
+  /** The medal this battle earned, shown in its own moment after the banner. */
+  achievement?: Achievement;
+  /** Medals earned but still waiting for their moment. */
+  queued?: number;
+  /** Which world's artwork the medals use. */
+  skin?: "army" | "animals";
 }
 
 export function computeStars(state: BattleState): { stars: number; officersLost: boolean } {
@@ -40,12 +52,14 @@ export function computeStars(state: BattleState): { stars: number; officersLost:
   return { stars, officersLost: out.officersLost };
 }
 
-export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat, guest, onSignIn }: {
+export function Debrief({ data, mode, isFinal, chain, onRetry, onContinue, onRedeploy, onRetreat, guest, onSignIn }: {
   guest?: boolean;
   onSignIn?: () => void;
   data: DebriefData;
   mode: "normal" | "challenge" | "ranked";
   isFinal?: boolean;
+  chain: Chain;
+  onRetry: () => void;
   onContinue: () => void;
   onRedeploy: () => void;
   onRetreat: () => void;
@@ -56,24 +70,70 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
     ? isFinal ? "CAMPAIGN WON" : place ? `${place} SECURED` : "VICTORY"
     : place ? `${place} LOST` : "DEFEAT";
   const sub = `${data.turns} turns · ${data.captured} taken · ${data.fell} lost`;
+  const hasLog = !!data.log?.length;
+  const saving = chain.state === "saving";
 
   useEffect(() => { sound.play("stamp"); }, []);
+  // one burst of sound with the flares, then quiet
+  useEffect(() => {
+    if (!data.victory) return;
+    const t = window.setTimeout(() => sound.play("swoosh"), 420);
+    return () => window.clearTimeout(t);
+  }, [data.victory]);
 
   const [replay, setReplay] = useState(false);
   const [report, setReport] = useState(false);
+  const [medal, setMedal] = useState(false);
+  const [impatient, setImpatient] = useState(false);
+
+  // the medal lands a beat after the banner, with its own sound: its own moment
+  useEffect(() => {
+    if (!data.achievement) return;
+    const t = window.setTimeout(() => { setMedal(true); sound.play("unlock"); }, 1700);
+    return () => window.clearTimeout(t);
+  }, [data.achievement]);
+  // a slow confirmation should not hold the player hostage
+  useEffect(() => {
+    if (!saving) { setImpatient(false); return; }
+    const t = window.setTimeout(() => setImpatient(true), 30_000);
+    return () => window.clearTimeout(t);
+  }, [saving]);
+
+  /** The report opens once the result is confirmed, or when waiting is given up. */
+  const openReport = () => { if (!saving || impatient) setReport(true); };
+
   return (
     <div id="debrief-screen">
       {replay && data.log && <Replay log={data.log} onClose={() => setReplay(false)} />}
       <div className="scene-wood" aria-hidden="true" />
       <div className="scene-vignette" aria-hidden="true" />
       {!report && (
-        <div className="result-pop">
+        <div className={`result-pop ${data.victory ? "win" : "lose"}`}>
           <div className={`rp-banner ${data.victory ? "win" : "lose"}`}>
-            <img src={`/assets/ui/${data.victory ? "victory" : "failure"}.webp`} alt="" />
+            <BannerArt win={data.victory} />
             <h1>{data.victory ? "Victory" : "Defeat"}</h1>
+            {data.victory && <Flares />}
           </div>
-          <p>{data.reason}</p>
-          <Brass kind="big" onClick={() => setReport(true)}>See battle report</Brass>
+          <p className="rp-reason">{data.reason}</p>
+          <div className="rp-actions">
+            <Brass kind="big" disabled={saving && !impatient} onClick={openReport} aria-busy={saving && !impatient}>
+              {saving && !impatient ? "Recording result…" : "See battle report"}
+            </Brass>
+            {hasLog && <Brass onClick={() => setReplay(true)}>Watch replay</Brass>}
+          </div>
+          {saving && !impatient && <p className="rp-chain" role="status">Recording your result on Starknet. The report opens the moment it confirms.</p>}
+          {saving && impatient && <button className="text-btn rp-skip" onClick={openReport}>Don't wait for the record</button>}
+          {chain.state === "failed" && (
+            <div className="rp-chain failed" role="alert">
+              <b>The result is not recorded yet.</b>
+              <span>{chain.note}</span>
+              <div className="rp-actions">
+                <Brass onClick={onRetry}>Try again</Brass>
+                <Brass kind="alt" onClick={() => setReport(true)}>See the report anyway</Brass>
+              </div>
+            </div>
+          )}
+          {data.achievement && medal && <AchievementCard a={data.achievement} skin={data.skin ?? "army"} queued={data.queued ?? 0} />}
         </div>
       )}
       {report && <div className="report-card">
@@ -84,7 +144,7 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
             <div className={`rating-line${data.rating ? (data.rating.delta >= 0 ? " up" : " down") : ""}`}>
               {data.rating
                 ? <><img className="coin" src="/assets/ui/rp.webp" alt="" />Rating {data.rating.before.toLocaleString("en-US")} → <b>{data.rating.after.toLocaleString("en-US")}</b> ({data.rating.delta >= 0 ? "+" : ""}{data.rating.delta}) vs {data.rating.opponent}</>
-                : "Recording rating…"}
+                : chain.state === "saving" ? "Recording rating…" : "Rating not updated yet"}
               {data.rating?.promoted && <div className="promo">★ Promoted to {data.rating.promoted} ★</div>}
             </div>
           )}
@@ -97,6 +157,12 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
               <li key={label as string} className={ok ? "ok" : ""}>{ok ? "★" : "☆"} {label as string}</li>
             ))}
           </ul>
+          {data.achievement && (
+            <div className="ach-line">
+              <b>Achievement unlocked: {data.achievement.name}</b>
+              <span>{data.achievement.line}{data.queued ? ` · ${data.queued} more waiting on your profile` : ""}</span>
+            </div>
+          )}
           {!data.victory && mode === "challenge" && (
             <div className="intel"><b>Intel:</b> {data.intelNote}</div>
           )}
@@ -106,13 +172,12 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
             <img key={i} className={i < stars ? "star" : "star off"} style={{ animationDelay: `${1.15 + i * 0.22}s` }} src="/assets/star_gold.webp" alt={i < stars ? "star earned" : "no star"} />
           ))}
         </div>
-      
       </div>}
       {data.txUrl && <a className="tx-link" href={data.txUrl} target="_blank" rel="noreferrer">View on Starknet</a>}
-      {data.career && <CareerCard c={data.career} />}
-      {data.victory && data.next && <div className="next-pill"><span>Next step</span>{data.next}</div>}
-      {data.unlocked?.map((r) => <div className="unlock" key={r.name}><b>Unlocked: {r.name}</b><span>{r.text} Active from your next battle, except ranked.</span></div>)}
-      {guest && onSignIn && (
+      {report && data.career && <CareerCard c={data.career} />}
+      {report && data.victory && data.next && <div className="next-pill"><span>Next step</span>{data.next}</div>}
+      {report && data.unlocked?.map((r) => <div className="unlock" key={r.name}><b>Unlocked: {r.name}</b><span>{r.text} Active from your next battle, except ranked.</span></div>)}
+      {report && guest && onSignIn && (
         <div className="unlock">
           <b>{data.victory ? "Victory, Commander!" : data.captured >= 9 ? "So close, Commander!" : "Every commander starts somewhere."}</b>
           <span>{data.victory
@@ -123,17 +188,19 @@ export function Debrief({ data, mode, isFinal, onContinue, onRedeploy, onRetreat
           <Brass onClick={onSignIn}>Sign in with Google</Brass>
         </div>
       )}
-      <div className="debrief-actions">
-        {!!data.log?.length && <Brass onClick={() => setReplay(true)}>Watch replay</Brass>}
-        {data.victory ? (
-          <Brass kind="big" onClick={onContinue}>{isFinal ? "New campaign" : mode === "challenge" ? "Continue" : mode === "ranked" ? "Next ranked match" : "Play again"}</Brass>
-        ) : (
-          <>
-            <Brass kind="big" onClick={onRedeploy}>{mode === "ranked" ? "Rematch" : "Re-Deploy Forces"}</Brass>
-            <Brass onClick={onRetreat}>{mode === "challenge" ? "Retreat to Map" : guest ? "Exit" : "Home"}</Brass>
-          </>
-        )}
-      </div>
+      {report && (
+        <div className="debrief-actions">
+          {hasLog && <Brass onClick={() => setReplay(true)}>Watch replay</Brass>}
+          {data.victory ? (
+            <Brass kind="big" onClick={onContinue}>{isFinal ? "New campaign" : mode === "challenge" ? "Continue" : mode === "ranked" ? "Next ranked match" : "Play again"}</Brass>
+          ) : (
+            <>
+              <Brass kind="big" onClick={onRedeploy}>{mode === "ranked" ? "Rematch" : "Re-Deploy Forces"}</Brass>
+              <Brass onClick={onRetreat}>{mode === "challenge" ? "Retreat to Map" : guest ? "Exit" : "Home"}</Brass>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

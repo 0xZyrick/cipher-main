@@ -24,11 +24,35 @@ export function Plate({ on, children }: { on?: boolean; children: ReactNode }) {
   return <div className={`plate${on ? " on" : ""}`}>{children}</div>;
 }
 
-export function Sheet({ children, style, className, id }: { children: ReactNode; style?: CSSProperties; className?: string; id?: string }) {
+export function Sheet({ children, style, className, id, role }: { children: ReactNode; style?: CSSProperties; className?: string; id?: string; role?: string }) {
   return (
-    <div id={id} className={`sheet${className ? " " + className : ""}`} style={style}>
+    <div id={id} className={`sheet${className ? " " + className : ""}`} style={style} role={role}>
       {children}
     </div>
+  );
+}
+
+/** One spark of the victory burst: the angle it flies at, when it starts and how far it goes. */
+type Flare = CSSProperties & { "--a": string; "--delay": string; "--d": string };
+const FLARES: Flare[] = Array.from({ length: 12 }, (_, i) => ({ "--a": `${i * 30}deg`, "--delay": `${(i % 4) * 0.1}s`, "--d": `${120 + (i % 3) * 46}px` }));
+/** The victory or defeat banner art, with the light that sweeps across it. */
+export function BannerArt({ win }: { win: boolean }) {
+  const file = `/assets/ui/${win ? "victory" : "failure"}.webp`;
+  return (
+    <span className={`sheen rp-art${win ? "" : " dim"}`} style={{ "--art": `url(${file})` } as CSSProperties}>
+      <img src={file} alt="" draggable={false} />
+    </span>
+  );
+}
+
+/** The sparks that fly out from behind the crown on a victory banner. */
+export function Flares() {
+  return (
+    <span className="rp-flares" aria-hidden="true">
+      {FLARES.map((f, i) => <i key={i} style={f} />)}
+      <b className="rp-burst" />
+      <b className="rp-embers" />
+    </span>
   );
 }
 

@@ -13,6 +13,35 @@ export interface MissionMeta {
 /** Campaign turn limits. Ranked and skirmish games have none. */
 export const TURN_LIMITS: Partial<Record<MissionId, number>> = { coastline: 25, enemycommand: 30, extraction: 20 };
 
+/** The contract numbers missions in this order (COASTLINE 0, RAILYARD 1, ENEMYCOMMAND 2, EXTRACTION 3, NIGHTSTORM 4). */
+export const MISSION_ORDER: MissionId[] = ["coastline", "railyard", "enemycommand", "extraction", "nightstorm"];
+export const missionByNum = (n: number): MissionId => MISSION_ORDER[n] ?? "coastline";
+
+/** The three star tasks, in the order the report lists them. */
+export const STAR_TASKS: { id: "objective" | "officers" | "turns"; label: string; how: string }[] = [
+  { id: "objective", label: "Objective secured", how: "Win the battle." },
+  { id: "officers", label: "No officers lost", how: "Lose no Marshal or General." },
+  { id: "turns", label: "Under 15 turns", how: "Finish in fewer than 15 turns." },
+];
+
+/** One short line for the battle chip: the task without the explanation. */
+export const SHORT_TASK: Record<MissionId, string> = {
+  coastline: "Capture the enemy HQ",
+  railyard: "Hold the radio tower",
+  enemycommand: "Wreck 2 of the 3 depots",
+  extraction: "Escort the General to the green line",
+  nightstorm: "Capture the enemy HQ",
+};
+
+/** How a mission is won and lost, for the objective card in battle. */
+export const MISSION_RULES: Record<MissionId, { win: string; lose: string }> = {
+  coastline: { win: "Capture the enemy HQ, or destroy every card that can move.", lose: "Your HQ is captured, or you have no card left that can move." },
+  railyard: { win: `End your turn holding more of the 2×2 radio tower than the enemy: that scores 1 Control. First to 5 Control wins.`, lose: "The enemy reaches 5 Control first, or your HQ falls." },
+  enemycommand: { win: "Wreck 2 of the 3 enemy depots.", lose: "Your HQ is captured before a second depot falls." },
+  extraction: { win: "Bring your blue-ringed General to the green band across the middle of the field.", lose: "The General falls, or your HQ is captured." },
+  nightstorm: { win: "Capture the enemy HQ. Rain grounds every Scout for two rounds in four.", lose: "Your HQ is captured, or you have no card left that can move." },
+};
+
 export const COMMANDERS: Record<ProfileId, { name: string; open: string; hurt: string; gloat: string }> = {
   garrison: { name: "Capt. Harrow", open: "This beach is mine. Come and take it.", hurt: "You will pay for that officer.", gloat: "One less officer to worry about." },
   fortress: { name: "Col. Voss", open: "Walk up to my walls. Please.", hurt: "A crack. Nothing more.", gloat: "Stone beats ambition." },

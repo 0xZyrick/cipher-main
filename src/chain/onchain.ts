@@ -10,7 +10,11 @@ const leaf = (i: number, rank: number, salt: string) => hx(poseidon([i, rank, sa
 
 export interface MCell { side: 1 | 2; rank: number; kills: number; idx: number }
 export interface Reveal { index: number; rank: number; salt: string }
-export interface Step { events: GameEvent[]; over: { winner: 1 | 2; reason?: string } | null; stalled: boolean }
+export interface Step {
+  events: GameEvent[]; over: { winner: 1 | 2; reason?: string } | null; stalled: boolean;
+  /** How many moves the match server allows, when it says. Older servers keep it to themselves. */
+  moveLimit?: number;
+}
 export type GameEvent =
   | { type: "move"; by: 1 | 2; from: number; to: number; piece?: Reveal }
   | { type: "clash"; by: 1 | 2; from: number; to: number; attacker: Reveal; defender: Reveal; result: "a" | "d" | "both" }
@@ -54,6 +58,8 @@ export class OnchainGame {
   /** 0 Coastline, 1 Rail yard, 2 Enemy command, 3 Extraction, 4 Night storm: which rules the contract replays the game with. */
   mission = 0;
   bot = 0;
+  /** The match server's move limit, once it has said it. Until then the table cannot count down. */
+  moveLimit: number | null = null;
 
   constructor(private readonly d: Deps, ranks: number[], readonly ranked = false) {
     this.army = { ranks, salts: ranks.map(() => randomSalt()) };
@@ -81,12 +87,13 @@ export class OnchainGame {
   /** Step 1: commit the army; the server answers with its own signed commitment. */
   async create(): Promise<void> {
     const leaves = this.army.ranks.map((r, i) => leaf(i, r, this.army.salts[i]!));
-    const r = await this.call<{ token: string; layout: number; mission?: number; bot: number; botRoot: string; botLeaves: string[]; signature: { r: string; s: string } }>(
+    const r = await this.call<{ token: string; layout: number; mission?: number; bot: number; botRoot: string; botLeaves: string[]; signature: { r: string; s: string }; moveLimit?: number }>(
       "POST", "/v1/matches", { address: this.d.address, playerRoot: this.playerRoot, playerLeaves: leaves, ranked: this.ranked,
         ...(this.d.layout === undefined ? {} : { layout: this.d.layout }), ...(this.d.mission ? { mission: this.d.mission } : {}), ...(this.d.mission === EXTRACTION ? { vip: vipIndex(this.army.ranks) } : {}), ...(this.d.guest ? { guest: true } : {}), ...(this.d.name ? { name: this.d.name } : {}) }, !this.d.guest,
     );
     if (hx(poseidon(r.botLeaves)) !== hx(r.botRoot)) throw new Error("The server's army commitment does not add up. Do not play this match.");
     this.token = r.token; this.layout = r.layout; this.mission = r.mission ?? 0; this.bot = r.bot; this.botRoot = r.botRoot; this.botLeaves = r.botLeaves; this.signature = r.signature;
+    if (typeof r.moveLimit === "number") this.moveLimit = r.moveLimit;
   }
 
   /** The calldata for start_match. */
@@ -136,6 +143,7 @@ export class OnchainGame {
       "POST", `/v1/matches/${this.token}/move`, { from: mv[0], to: mv[1], ...(needsReveal ? { reveal: this.reveal(piece.idx) } : {}) },
     );
     this.absorb(r.events); events.push(...r.events);
+    if (typeof r.moveLimit === "number") this.moveLimit = r.moveLimit;
     if (r.pending) {
       const target = this.mirror[r.pending.to]!;
       this.revealed.add(target.idx);

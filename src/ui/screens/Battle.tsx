@@ -1,24 +1,26 @@
 import { cardImg } from "../skin.ts";
 // Battle screen: the board is a table. Cards are placed, slid and fought on it directly.
 // Rendering uses a staged `view` of the board while the engine state advances instantly; every animation is
-// awaited, so the next move only starts when the last one has really finished.
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+// awaited, so the next move only starts when the last one has really finished. The table is locked throughout
+// a round, and the enemy's move is announced before it happens.
+import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import {
   autoDeploy, battleOutcome, canOrder, createBattle, deploySwap, lockFormations,
   useAirdrop, useIntel, useSmokeOrder, tryMove,
 } from "../../game/engine.ts";
 import { legalMoves } from "../../game/board.ts";
-import { EXT_BAND, HOME_START, ORDER_COST, TOWER } from "../../game/board.ts";
-import { COMMANDERS, MISSIONS } from "../../game/missions.ts";
+import { EXT_BAND, HOME_START, KOH_TARGET, ORDER_COST, TOWER } from "../../game/board.ts";
+import { COMMANDERS, MISSION_RULES, MISSIONS, SHORT_TASK, STAR_TASKS } from "../../game/missions.ts";
 import { BOARD_W, RANK_NAME, RANK_VALUE } from "../../game/ranks.ts";
 import { sound } from "../../audio/sound.ts";
 import { Brass, CardFace, LoadingStatus } from "../components.tsx";
-import { BrassCorners, ConfirmModal, Icon, IconBtn, ProfileTag, SettingsModal, portraitFor, type SettingsProps } from "../hud.tsx";
+import { BrassCorners, ConfirmModal, Icon, IconBtn, Modal, ProfileTag, SettingsModal, portraitFor, type SettingsProps } from "../hud.tsx";
 import { BOTS } from "../../rating/elo.ts";
 import { ready, BOOM_SHEET } from "../preload.ts";
-import { humanError } from "../../errors.ts";
+import { MoveLimitError, safeError } from "../../errors.ts";
 import type { RankedMatch } from "../../chain/rankedMatch.ts";
-import { boxOf, caption, clearFx, destroy, dimIn, dust, flip, fly, ghost, nextFrame, rankShield, scorch, slide, smokeAt, stageLayout, vsEmblem, wait } from "../fx.ts";
+import { boxOf, caption, clearFx, crosshair, destroy, dimIn, dust, flip, fly, ghost, nextFrame, pulseRing, rankShield, scorch, slide, smokeAt, stageLayout, vsEmblem, wait } from "../fx.ts";
+import { useCardDrag } from "../drag.ts";
 import type { BattleConfig, BattleEvent, BattleState, Board, OrderId, Piece } from "../../game/types.ts";
 
 const DIRS = ["◀", "▶", "▲", "▼"];
@@ -35,7 +37,12 @@ export interface BattleHud {
   onRestart: () => void;
   /** Leave to the menu. `started` is true once Deploy was pressed (a ranked game then counts as a loss). */
   onExit: (started: boolean) => void;
+  /** A ranked match stopped at the referee's move limit: back to the choice of battlegrounds. */
+  onStopped?: () => void;
 }
+
+/** How long the table stays on the final position before the result screen comes up. */
+const RESULT_BEAT = 1400;
 
 function dirLabel(from: number, to: number): string {
   const dc = (to % BOARD_W) - (from % BOARD_W);
@@ -52,6 +59,24 @@ const tilt = (id: number | string) => {
 
 /** What the rank shield says: the strength number, or HQ and B for the two cards that have none. */
 const shieldText = (p: Piece) => (p.t === "flag" ? "HQ" : p.t === "bomb" ? "B" : String(RANK_VALUE[p.t]));
+
+/** Where the hover look at a card goes: beside its square where there is room, never off the screen. */
+function placeInspect(box: { x: number; y: number; w: number; h: number }): CSSProperties {
+  const w = Math.round(Math.max(84, Math.min(150, window.innerWidth * 0.13)));
+  const h = Math.round(w * 1.5) + 30; // the card and its name label underneath
+  const pad = 10;
+  const minX = 8, maxX = window.innerWidth - w - 8, minY = 56, maxY = window.innerHeight - h - 8;
+  const beside = [
+    { x: box.x + box.w + pad, y: box.y + box.h / 2 - h / 2 }, // right of the square
+    { x: box.x - w - pad, y: box.y + box.h / 2 - h / 2 }, // left
+    { x: box.x + box.w / 2 - w / 2, y: box.y - h - pad }, // above
+    { x: box.x + box.w / 2 - w / 2, y: box.y + box.h + pad }, // below
+  ];
+  const fits = (c: { x: number; y: number }) => c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY;
+  const room = beside.find(fits);
+  const pick = room ?? beside[window.innerWidth - (box.x + box.w) >= box.x ? 0 : 1];
+  return { left: Math.round(Math.min(maxX, Math.max(minX, pick.x))), top: Math.round(Math.min(maxY, Math.max(minY, pick.y))), width: w };
+}
 
 /** The jagged line across the middle of the table: contested ground. */
 function Frontline() {
@@ -70,7 +95,8 @@ function Frontline() {
 
 export function Battle({ config, onEnd, hud, remote, tutorial }: {
   config: BattleConfig;
-  onEnd: (outcome: ReturnType<typeof battleOutcome>, state: BattleState, txHash?: string) => void;
+  /** `settle` records the result on Starknet once the result screen is already up (ranked and on-chain battles). */
+  onEnd: (outcome: ReturnType<typeof battleOutcome>, state: BattleState, txHash?: string, settle?: () => Promise<string | undefined>) => void;
   /** Ranked: the same table, with the enemy and the result on Starknet. */
   remote?: RankedMatch;
   tutorial?: boolean;
@@ -94,18 +120,26 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   const [dealing, setDealing] = useState(true);
   const [shake, setShake] = useState(false);
   const [inspect, setInspect] = useState<Piece | null>(null);
+  const [inspectAt, setInspectAt] = useState(-1);
   const [hint, setHint] = useState("");
   const [turnSide, setTurnSide] = useState<0 | 1>(1);
   const [railOpen, setRailOpen] = useState(false);
   const [confirm, setConfirm] = useState<null | "exit" | "forfeit">(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [objectiveOpen, setObjectiveOpen] = useState(false);
+  /** The referee stopped a ranked match at its move limit: the table is closed and says why. */
+  const [stalled, setStalled] = useState(false);
   const [fxPath, setFxPath] = useState<{ d: string; cls: string; tx: number; ty: number; rot: number } | null>(null);
   const [status0, setStatus] = useState(""); // what the chain is doing right now
   const [starting, setStarting] = useState(false);
-  const [settleError, setSettleError] = useState<string | null>(null);
   const boardRef = useRef<HTMLElement>(null);
   const [reveal, setReveal] = useState(false);
   const [say, setSay] = useState("");
+  // The table lock. `busy` is the same thing as state, for the screen; the ref is the truth for input, because
+  // state only lands on the next render and a second tap can arrive before that.
+  const lockRef = useRef(false);
+  // A card dropped by drag has already travelled: the first animation of its round is skipped.
+  const dragSkip = useRef<[number, number] | null>(null);
   // first-battle coaching: one line at a time, each at the moment it matters
   const firstClash = useRef<number | null>(null);
   const cpTip = useRef<"waiting" | "showing" | "done">("waiting");
@@ -130,6 +164,10 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   const tileBox = (n: number) => boxOf(tileEl(n));
   const isShown = (p: Piece) => p.side === 1 || peeksRef.current.has(p.id);
   const face = (p: Piece, show: boolean) => img(show ? p.t : "back");
+  const look = (p: Piece | null, at: number) => {
+    setInspect(p);
+    setInspectAt(p ? at : -1);
+  };
 
   useEffect(() => {
     void ready(BOOM_SHEET);
@@ -185,34 +223,73 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     };
   }, [s.rain, s.phase, busy, over]);
 
+  // ---------- drag (touch and pen only; the mouse keeps tap-to-select) ----------
+  const drag = useCardDrag({
+    board: boardRef,
+    can: (from) => s.phase === "battle" && !s.over && !order && !lockRef.current && viewRef.current[from]?.side === 1 && legalMoves(s, from).length > 0,
+    image: (from) => {
+      const p = viewRef.current[from];
+      return p ? face(p, true) : null;
+    },
+    accept: (from, to) => legalMoves(s, from).includes(to),
+    onDrop: (from, to) => {
+      dragSkip.current = [from, to];
+      void playRound(from, to);
+    },
+    onReject: () => setHint("That square is out of reach"),
+    onTap: (from) => tapBattle(from),
+  });
+
   // ---------- deploy phase ----------
+  const deployTo = (a: number, b: number) => {
+    const n = [...viewRef.current];
+    [n[a], n[b]] = [n[b], n[a]!];
+    viewRef.current = n;
+    setView(n);
+  };
+  const swap = (a: number, b: number): boolean => {
+    if (!deploySwap(s, a, b)) {
+      setHint("HQ stays on the back row");
+      return false;
+    }
+    deployTo(a, b);
+    sound.play("move");
+    setHint("");
+    return true;
+  };
   const tapDeploy = (i: number) => {
+    if (lockRef.current || starting) return;
     if (sel === null) {
       setSel(i);
-      setInspect(viewRef.current[i]);
+      look(viewRef.current[i], i);
       setHint("");
       return;
     }
     if (i === sel) { setSel(null); return; }
-    if (deploySwap(s, sel, i)) {
-      const a = sel;
-      setV((n) => {
-        [n[a], n[i]] = [n[i], n[a]];
-      });
-      sound.play("move");
-      setHint("");
-    } else {
-      setHint("HQ stays on the back row");
-    }
+    swap(sel, i);
     setSel(null);
   };
+
+  const deployDrag = useCardDrag({
+    board: boardRef,
+    offset: HOME_START,
+    can: (from) => !starting && !!viewRef.current[from],
+    image: (from) => {
+      const p = viewRef.current[from];
+      return p ? face(p, true) : null;
+    },
+    accept: () => true,
+    onDrop: (a, b) => { swap(a, b); setSel(null); },
+    onReject: () => undefined,
+    onTap: (from) => tapDeploy(from),
+  });
 
   const doReshuffle = () => {
     autoDeploy(s);
     viewRef.current = [...s.board];
     setView(viewRef.current);
     setSel(null);
-    setInspect(null);
+    look(null, -1);
     sound.play("move");
     setHint("");
     setDealing(true);
@@ -220,16 +297,19 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   };
 
   const doLock = async () => {
+    if (lockRef.current) return;
+    lockRef.current = true;
     if (remote) {
       setSel(null);
-      setInspect(null);
+      look(null, -1);
       setHint("");
       setStarting(true);
       try {
         await remote.start(s, setStatus);
       } catch (e) {
         console.error("Could not start the onchain match", e);
-        setHint(humanError(e));
+        setHint(safeError(e));
+        lockRef.current = false;
         return;
       } finally {
         setStarting(false);
@@ -240,41 +320,28 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     viewRef.current = [...s.board];
     setView(viewRef.current);
     setSel(null);
-    setInspect(null);
+    look(null, -1);
     sound.play("attack");
     if (foe) setSay(foe.open);
     setHint("");
+    // Ranked: the match server draws the battleground, so the chip may now name another one
+    if (remote && s.mission !== config.mission) setHint(`Battleground drawn: ${meta.name} · ${SHORT_TASK[s.mission]}`);
     setDealing(true);
     setTimeout(() => setDealing(false), 1700);
+    lockRef.current = false;
     bump();
   };
 
-  const doForfeit = async () => {
+  const doForfeit = () => {
     if (endedRef.current || s.phase !== "battle") return;
     endedRef.current = true;
     setConfirm(null);
     s.over = "defeat";
     s.overReason = "You forfeited the engagement";
-    let tx: string | undefined;
-    if (remote) {
-      setBusy(true);
-      setStatus("Saving your result…");
-      try {
-        tx = await remote.abandon();
-      } catch (e) {
-        endedRef.current = false;
-        s.over = null;
-        console.error("Could not record the forfeit", e);
-        setHint(humanError(e));
-        return;
-      } finally {
-        setBusy(false);
-        setStatus("");
-      }
-    }
     sound.play("defeat");
     setOver(true);
-    setTimeout(() => onEnd(battleOutcome(s), s, tx), 900);
+    // The result is on screen at once; the forfeit is recorded on Starknet underneath
+    setTimeout(() => onEnd(battleOutcome(s), s, undefined, remote ? () => remote.abandon() : undefined), 900);
   };
 
   // ---------- animations on the table ----------
@@ -282,20 +349,28 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     const p = viewRef.current[from];
     const fb = tileBox(from);
     const tb = tileBox(to);
+    const place = () => setV((n) => {
+      n[to] = n[from];
+      n[from] = null;
+    });
+    const dragDropped = dragSkip.current?.[0] === from && dragSkip.current[1] === to;
+    dragSkip.current = null;
+    if (dragDropped) {
+      if (tb) dust(tb, 0.8);
+      sound.play("move");
+      place();
+      await nextFrame();
+      await nextFrame();
+      return;
+    }
     if (hud.settings.anim === false) {
       sound.play("move");
-      setV((n) => {
-        n[to] = n[from];
-        n[from] = null;
-      });
+      place();
       await wait(110);
       return;
     }
     if (!p || !fb || !tb) {
-      setV((n) => {
-        n[to] = n[from];
-        n[from] = null;
-      });
+      place();
       return;
     }
     const g = ghost(fb, face(p, isShown(p)));
@@ -306,22 +381,47 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     });
     await nextFrame();
     sound.play("move");
-    await slide(g, tb);
+    // The enemy's card travels slower than yours: the eye has to find where it came from and where it landed.
+    const dist = Math.hypot(tb.x - fb.x, tb.y - fb.y);
+    await slide(g, tb, p.side === 0 ? { ms: Math.min(820, 460 + dist * 0.8), lift: 1.14 } : undefined);
     setV((n) => {
       n[to] = p;
     });
     await nextFrame();
     await nextFrame();
     g.remove();
-    await wait(90);
+    await wait(p.side === 0 ? 160 : 90);
   };
 
   /**
-   * A clash. Both cards rise out of their squares onto a stage in the middle of the screen, face to face with a VS
-   * between them. Anything hidden turns over at the same moment, so both ranks are public, the shields land, and a
-   * caption names the result. The loser breaks apart, the winner flies back to its square (enemy cards turn face down
-   * again: nothing is marked, players remember what they saw). With animations off the same information is shown on
-   * the stage without any flight, flip or blast. Tapping anywhere cuts the pauses short.
+   * The enemy's beat, before any enemy move of a round: its square pulses, the square it goes for is bracketed,
+   * the arrow of its path is drawn, and a line says what is coming. The card then makes the journey it just
+   * announced, so the player sees where it started and what it is after.
+   */
+  const enemyBeat = async (e: BattleEvent) => {
+    const from = e.from!, to = e.to!;
+    const clash = e.type === "clash";
+    setTurnSide(0);
+    setHint(clash ? "The enemy attacks!" : "The enemy is moving…");
+    sound.play("warn");
+    setFxPath(shaft(from, to, "trailfoe"));
+    const fb = tileBox(from), tb = tileBox(to);
+    const stopRing = fb ? pulseRing(fb, "foe") : null;
+    const stopCross = clash && tb ? crosshair(tb) : null;
+    if (fb) tileEl(from)?.classList.add("casting");
+    await wait(clash ? 900 : 640);
+    stopRing?.();
+    stopCross?.();
+    tileEl(from)?.classList.remove("casting");
+  };
+
+  /**
+   * A clash. The attacker rises out of its square onto a stage in the middle of the screen and the card it goes
+   * for rises a moment later, face to face with a VS between them. Anything hidden turns over at the same moment,
+   * so both ranks are public, the shields land, and a caption names the result. The loser breaks apart, the
+   * winner flies back to its square (enemy cards turn face down again: nothing is marked, players remember what
+   * they saw). With animations off the same information is shown on the stage without any flight, flip or blast.
+   * Tapping anywhere cuts the pauses short.
    */
   const animateClash = async (e: BattleEvent) => {
     await ready(BOOM_SHEET);
@@ -330,6 +430,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     const fb = tileBox(from), tb = tileBox(to);
     const animOn = hud.settings.anim !== false;
     const winner = e.result === "a" ? A : e.result === "d" ? D : null;
+    const foeAttack = A.side === 0;
     const settle = () => {
       const live = winner && s.board[to]?.id === winner.id ? s.board[to] : winner;
       setV((n) => {
@@ -360,6 +461,11 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     const revealLine = revealed.length
       ? `${revealed.map((p) => RANK_NAME[p.t]).join(" and ")} revealed!`
       : `${RANK_NAME[A.t]} vs ${RANK_NAME[D.t]}`;
+    // who is who, with the side named, so "The enemy Scout attacks your Miner" needs no guessing
+    const who = (p: Piece, seen: boolean) => p.side === 1
+      ? `your ${seen ? RANK_NAME[p.t] : "card"}`
+      : `the enemy ${seen ? RANK_NAME[p.t] : "hidden card"}`;
+    const lead = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
     const ga = ghost(fb, face(A, animOn ? aSeen : true));
     const gd = ghost(tb, face(D, animOn ? dSeen : true));
@@ -399,19 +505,22 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
         return;
       }
 
-      // 1. lift: both cards rise out of their squares onto the stage
+      // 1. lift: the attacker rises first, the card it is after a beat later
       sound.play("move");
       ga.style.rotate = "0deg";
       gd.style.rotate = "0deg";
-      await Promise.all([fly(ga, st.a, 300), fly(gd, st.d, 300)]);
+      await Promise.all([
+        fly(ga, st.a, foeAttack ? 480 : 340),
+        wait(foeAttack ? 220 : 120).then(() => fly(gd, st.d, 320)),
+      ]);
 
       // 2. face-off: VS, a caption, hidden cards tremble, a low pulse
       const vs = vsEmblem(st.vs);
-      const cap = caption(st.capY, `${aSeen ? RANK_NAME[A.t] : "A hidden card"} attacks ${dSeen ? RANK_NAME[D.t] : "a hidden card"}…`);
+      const cap = caption(st.capY, `${lead(who(A, aSeen))} attacks ${who(D, dSeen)}…`);
       if (!aSeen) ga.classList.add("charge");
       if (!dSeen) gd.classList.add("charge");
       sound.play("pulse");
-      await pause(430);
+      await pause(foeAttack ? 620 : 430);
 
       // 3. impact and reveal: hidden cards turn over together, then the rank shields land
       sound.play("attack");
@@ -469,7 +578,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
       if (wg && winner) {
         wg.querySelectorAll(".fx-shield").forEach((x) => x.remove());
         wg.classList.remove("stage", "mine", "foe", "win");
-        await fly(wg, tb, 280);
+        await fly(wg, tb, winner.side === 0 ? 460 : 300);
         wg.style.rotate = tilt(winner.id);
         dust(tb, 0.6);
         if (!isShown(winner)) await flip(wg, face(winner, false), { scale: 1 });
@@ -477,7 +586,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
       settle();
       await nextFrame();
       await nextFrame();
-      await wait(260); // a beat on the table before the next move
+      await wait(280); // a beat on the table before the next move
     } finally {
       window.removeEventListener("pointerdown", onTap);
       setReveal(false);
@@ -487,97 +596,104 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   };
 
   // ---------- the full round ----------
-  /** Ranked only: sign the finished game off on Starknet, then show the result. */
-  const settleRemote = async () => {
-    setSettleError(null);
-    setStatus("Saving your result…");
-    try {
-      const tx = await remote!.settle();
-      onEnd(battleOutcome(s), s, tx);
-    } catch (e) {
-      console.error("Could not settle the ranked match", e);
-      setSettleError(humanError(e));
-    } finally {
-      setStatus("");
-    }
-  };
-
   const playRound = async (from: number, to: number) => {
-    let evs: BattleEvent[];
-    if (remote) {
+    if (lockRef.current || s.phase !== "battle" || s.over) return;
+    lockRef.current = true;
+    try {
+      let evs: BattleEvent[];
+      if (remote) {
+        setBusy(true);
+        setSel(null);
+        look(null, -1);
+        setHint("");
+        setTurnSide(0);
+        setStatus("Enemy is thinking…");
+        try {
+          evs = await remote.play(s, from, to);
+        } catch (e) {
+          // show the board as the chain game has it, and let the player carry on
+          viewRef.current = [...s.board];
+          setView(viewRef.current);
+          console.error("Could not complete the move", e);
+          if (e instanceof MoveLimitError) {
+            // the referee's whistle: nothing more can be played, so the table says so instead of going quiet
+            setBusy(false);
+            setStalled(true);
+            return;
+          }
+          setHint(safeError(e));
+          setBusy(false);
+          return;
+        } finally {
+          setStatus("");
+        }
+      } else {
+        evs = tryMove(s, from, to);
+      }
+      if (!evs.length) { setBusy(false); return; }
       setBusy(true);
       setSel(null);
-      setHint("");
-      setStatus("Enemy is thinking…");
-      try {
-        evs = await remote.play(s, from, to);
-      } catch (e) {
-        // show the board as the chain game has it, and let the player carry on
-        viewRef.current = [...s.board];
-        setView(viewRef.current);
-        console.error("Could not complete the move", e);
-        setHint(humanError(e));
-        setBusy(false);
+      setOrder(null);
+      look(null, -1);
+      setFxPath(null);
+      let announced = false; // one enemy beat per round
+      for (const e of evs) {
+        const actor = e.type === "move" ? viewRef.current[e.from!]?.side ?? 1
+          : e.type === "clash" ? e.attacker!.side
+          : null;
+        if (actor === 0 && !announced && hud.settings.anim !== false) {
+          announced = true;
+          await enemyBeat(e);
+        }
+        if (e.type === "move") {
+          const mover = viewRef.current[e.from!];
+          if (mover) setTurnSide(mover.side);
+          await animateMove(e.from!, e.to!);
+        } else if (e.type === "clash") {
+          setTurnSide(e.attacker!.side);
+          await animateClash(e);
+        } else if (e.type === "hold") {
+          await wait(350);
+          setV(() => undefined);
+          await wait(250);
+        } else if (e.type === "spot") {
+          peek([s.board[e.to!]]);
+          setHint("Recon: a card is revealed");
+        } else if (e.type === "gift") {
+          sound.play("stamp");
+          setHint(e.side === 1 ? "Gift opened: +2 CP and an enemy card shown" : "The enemy took a gift");
+          await wait(1100);
+        } else if (e.type === "rain") {
+          setHint(e.raining ? "Rain: Scouts grounded" : "Clear: Scouts run");
+          await wait(600);
+        }
+      }
+      // the staged board and the engine must agree before anyone moves again
+      viewRef.current = [...s.board];
+      setView(viewRef.current);
+      setTurnSide(1);
+      if (s.over && !endedRef.current) {
+        endedRef.current = true;
+        // The result is shown now. Starknet records it afterwards, while the result screen is already up.
+        sound.play(s.over === "victory" ? "victory" : "defeat");
+        await wait(380);
+        setOver(true);
+        await wait(RESULT_BEAT); // every card turns face up, then a beat to read the final position
+        onEnd(battleOutcome(s), s, undefined, remote ? () => remote.settle() : undefined);
         return;
-      } finally {
-        setStatus("");
       }
-    } else {
-      evs = tryMove(s, from, to);
-    }
-    if (!evs.length) { setBusy(false); return; }
-    setBusy(true);
-    setSel(null);
-    setOrder(null);
-    setInspect(null);
-    setFxPath(null);
-    for (const e of evs) {
-      if (e.type === "move") {
-        const mover = viewRef.current[e.from!];
-        if (mover) setTurnSide(mover.side);
-        await animateMove(e.from!, e.to!);
-      } else if (e.type === "clash") {
-        setTurnSide(e.attacker!.side);
-        await animateClash(e);
-      } else if (e.type === "hold") {
-        await wait(350);
-        setV(() => undefined);
-        await wait(250);
-      } else if (e.type === "spot") {
-        peek([s.board[e.to!]]);
-        setHint("Recon: a card is revealed");
-      } else if (e.type === "gift") {
-        sound.play("stamp");
-        setHint(e.side === 1 ? "Gift opened: +2 CP and an enemy card shown" : "The enemy took a gift");
-        await wait(1100);
-      } else if (e.type === "rain") {
-        setHint(e.raining ? "Rain: Scouts grounded" : "Clear: Scouts run");
-        await wait(600);
-      }
-    }
-    // the staged board and the engine must agree before anyone moves again
-    viewRef.current = [...s.board];
-    setView(viewRef.current);
-    setTurnSide(1);
-    if (s.over && !endedRef.current) {
-      endedRef.current = true;
-      sound.play(s.over === "victory" ? "victory" : "defeat");
-      await wait(400);
-      setOver(true);
-      await wait(2000); // every card turns face up, then a beat to read the final position
-      if (remote) { await settleRemote(); return; }
+      if (s.last) setFxPath(shaft(s.last[0], s.last[1], `trail${s.lastBy ? "" : "foe"}`));
+      setHint("");
       setBusy(false);
-      onEnd(battleOutcome(s), s);
-      return;
+      bump();
+    } finally {
+      lockRef.current = false;
     }
-    if (s.last) setFxPath(shaft(s.last[0], s.last[1], `trail${s.lastBy ? "" : "foe"}`));
-    setHint("");
-    setBusy(false);
-    bump();
   };
 
   // ---------- battle phase taps ----------
   const tapBattle = (i: number) => {
+    if (lockRef.current) return;
     if (order) return tapOrderTarget(i);
     const p = view[i];
     if (sel !== null && legalMoves(s, sel).includes(i)) {
@@ -586,11 +702,11 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     }
     if (p && p.side === 1) {
       setSel(i === sel ? null : i);
-      setInspect(i === sel ? null : p);
-      setHint(p.t === "flag" ? "HQ never moves" : "");
+      look(i === sel ? null : p, i);
+      setHint(p.t === "flag" ? "HQ never moves" : legalMoves(s, i).length ? "" : "No open square next to it");
     } else {
       setSel(null);
-      setInspect(p && isShown(p) ? p : null);
+      look(p && isShown(p) ? p : null, i);
     }
   };
 
@@ -624,21 +740,39 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     bump();
   };
 
-  const status =
+  // ---------- objective and progress ----------
+  const turnNo = Math.min(s.turns + 1, s.limit ?? Infinity);
+  const turnsLeft = s.limit ? Math.max(0, s.limit - s.turns) : null;
+  const progress =
     s.mission === "railyard"
-      ? `Tower ${s.control[1]}-${s.control[0]}`
+      ? `Tower ${s.control[1]}/${KOH_TARGET} · enemy ${s.control[0]}`
       : s.mission === "enemycommand"
         ? `Depots ${s.depotsWrecked}/2`
         : s.mission === "nightstorm"
-          ? s.rain ? "RAIN!" : "Clear"
-          : "";
+          ? s.rain ? "Rain · Scouts grounded" : "Clear · Scouts run"
+          : s.mission === "extraction"
+            ? s.board.some((p) => p?.vip) ? "Escort the General" : "General lost"
+            : "";
+  const starNow = {
+    objective: s.over === "victory",
+    officers: !s.officersLost,
+    turns: s.turns + 1 < 15,
+  };
 
-  const moves = sel !== null && s.phase === "battle" && !busy ? legalMoves(s, sel) : [];
+  const focus = sel ?? drag.dragging;
+  const moves = focus !== null && s.phase === "battle" && !busy ? legalMoves(s, focus) : [];
   const extBand = s.mission === "extraction" ? EXT_BAND : [];
 
   const bot = BOTS.find((b) => b.id === config.profile) ?? BOTS[0];
   const foeActive = s.phase === "battle" && !over && busy && turnSide === 0;
   const meActive = s.phase === "battle" && !over && !(busy && turnSide === 0);
+
+  /** The referee stopped the match: release it on Starknet and leave the table. */
+  const leaveStalled = () => {
+    if (remote) void remote.abandon().catch(() => undefined);
+    if (hud.onStopped) hud.onStopped();
+    else hud.onExit(false);
+  };
 
   const hudRight = (
     <div className="hud-right">
@@ -650,16 +784,38 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   const modals = (
     <>
       {settingsOpen && <SettingsModal {...hud.settings} onRestart={hud.ranked || remote ? undefined : () => { setSettingsOpen(false); setConfirm(null); hud.onRestart(); }} onClose={() => setSettingsOpen(false)} />}
-      {settleError && (
-        <ConfirmModal
-          title="The result is not recorded yet"
-          body={settleError}
-          confirm="Try again"
-          onCancel={() => hud.onExit(false)}
-          cancel="Leave"
-          onDismiss={() => undefined}
-          onConfirm={() => void settleRemote()}
-        />
+      {objectiveOpen && (
+        <Modal title="Objective" onClose={() => setObjectiveOpen(false)}>
+          <div className="obj-card">
+            <span className="oc-kicker">{hud.ranked ? "Ranked match" : "Battle task"}</span>
+            <h3>{meta.name}</h3>
+            <p className="oc-task">{meta.objective}</p>
+            <p className="oc-rule">{MISSION_RULES[s.mission].win}</p>
+            <p className="oc-rule lose">{MISSION_RULES[s.mission].lose}</p>
+            {hud.ranked && !s.limit && <p className="oc-rule">Ranked matches have a move limit. Take the objective before the referee stops the match.</p>}
+            {(progress || s.limit) && (
+              <div className="oc-progress">
+                {progress && <span>{progress}</span>}
+                {s.limit && <span>Turn limit {s.limit} · {s.over ? "time is up" : `${Math.min(s.limit, turnsLeft!)} turn${turnsLeft === 1 ? "" : "s"} left`}</span>}
+              </div>
+            )}
+            <ul className="oc-stars" aria-label="Star tasks">
+              {STAR_TASKS.map((t) => {
+                const state = t.id === "objective" ? (s.over === "victory" ? "earned" : "scored on a win")
+                  : t.id === "officers" ? (s.officersLost ? "lost" : "still intact")
+                    : (s.turns + 1 < 15 ? `on track · turn ${s.turns + 1}` : "gone");
+                return (
+                  <li key={t.id} className={starNow[t.id] ? "ok" : "off"}>
+                    <b>{starNow[t.id] ? "★" : "☆"} {t.label}</b>
+                    <span>{t.how} <em>{state}.</em></span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="oc-note">Each task you hold when the battle is won is a star on the report.</p>
+            <Brass kind="big" onClick={() => setObjectiveOpen(false)}>Back to the battle</Brass>
+          </div>
+        </Modal>
       )}
       {confirm === "exit" && (
         <ConfirmModal
@@ -676,8 +832,19 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
           body={hud.ranked ? "The engagement ends as a defeat and your rating drops." : "The engagement ends as a defeat."}
           confirm="Forfeit"
           onCancel={() => setConfirm(null)}
-          onConfirm={() => void doForfeit()}
+          onConfirm={() => doForfeit()}
         />
+      )}
+      {stalled && (
+        <Modal title="Move limit reached" onClose={leaveStalled}>
+          <div className="obj-card">
+            <span className="oc-kicker">Ranked match</span>
+            <h3>The referee stopped the match</h3>
+            <p className="oc-task">Ranked matches are played to a move limit, and this one reached it on turn {s.turns}.</p>
+            <p className="oc-rule">A stopped match cannot be recorded, so it counts for nothing. Leave the table and start a new one.</p>
+            <Brass kind="big" onClick={leaveStalled}>Leave the table</Brass>
+          </div>
+        </Modal>
       )}
     </>
   );
@@ -688,14 +855,18 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
       <div className="screen wide deploy-screen" id="battle-screen" onPointerDown={() => { if (dealing) setDealing(false); }}>
         <div className="hud-top"><div />{hudRight}</div>
         <div className="deploy-stage" aria-busy={starting}>
-          <div className="board-wrap deploy-wrap">
+          <div className="board-wrap deploy-wrap" {...deployDrag.handlers}>
             <BrassCorners />
             {!briefed && (
               <div className="brief-pop" role="dialog" aria-modal="true" aria-label="Your objective">
                 <div>
                   <p>Your objective</p>
                   <h2>{MISSIONS[s.mission].objective}</h2>
-                  <p>Enemy cards stay hidden until they clash. Arrange your army, then deploy.</p>
+                  <p>
+                    {hud.ranked
+                      ? "Ranked. The battleground is drawn when you deploy and named on the battle chip. Enemy cards stay hidden until they clash."
+                      : "Enemy cards stay hidden until they clash. Arrange your army, then deploy."}
+                  </p>
                   <Brass kind="big" onClick={() => setBriefed(true)}>Got it</Brass>
                 </div>
               </div>
@@ -710,7 +881,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
                     show
                     className={`c p mine zone${i === sel ? " sel" : ""}${dealing ? " deal" : ""}`}
                     ariaLabel={p ? RANK_NAME[p.t] : "Empty"}
-                    onClick={() => p && !starting && tapDeploy(i)}
+                    onClick={() => { if (!deployDrag.swallowed()) tapDeploy(i); }}
                     style={{ ["--rot" as string]: p ? tilt(p.id) : undefined, ["--d" as string]: `${k * 35}ms`, cursor: "grab" }}
                   />
                 );
@@ -718,7 +889,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
             </section>
           </div>
           {starting
-            ? <LoadingStatus label={"Preparing for battle"} />
+            ? <LoadingStatus label="Preparing for battle" />
             : hint && <p className="deploy-prompt" aria-live="polite">{hint}</p>}
           <div className="deploy-actions">
             <Brass kind="alt" onClick={doReshuffle} disabled={starting}>Reshuffle</Brass>
@@ -740,17 +911,24 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
 
   // ---------- battle ----------
   const crateTiles = s.hazards;
+  const inspectStyle = inspect && inspectAt >= 0 ? (() => {
+    const b = tileBox(inspectAt);
+    return b ? placeInspect(b) : undefined;
+  })() : undefined;
   return (
     <div className={`screen wide table-battle cmd${shake ? " shake" : ""}${reveal ? " reveal" : ""}`} id="battle-screen">
       <div className="scene-wood" aria-hidden="true" />
       <div className="scene-vignette" aria-hidden="true" />
 
       <div className="hud-top">
-        <div className="mission-chip">
+        <button className="mission-chip obj-chip" onClick={() => setObjectiveOpen(true)} aria-haspopup="dialog" title="Objective and star tasks">
           <b>{meta.name}</b>
-          <span>Turn {s.turns + 1}{s.limit ? ` of ${s.limit}` : ""}</span>
-          {status && <span>{status}</span>}
-        </div>
+          <span className="oc-task">{SHORT_TASK[s.mission]}</span>
+          <span className={turnsLeft !== null && turnsLeft <= 5 ? "urgent" : ""}>
+            Turn {turnNo}{s.limit ? ` of ${s.limit}` : ""}{turnsLeft !== null && !s.over ? ` · ${turnsLeft === 1 ? "last turn" : `${turnsLeft} left`}` : ""}
+          </span>
+          {progress && <span className="oc-status">{progress}</span>}
+        </button>
         {hudRight}
       </div>
 
@@ -769,6 +947,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
             onClick={() => {
               setOrder(o === order ? null : o);
               setSel(null);
+              look(null, -1);
               setHint(
                 o === "intel" ? "Tap an enemy card"
                   : o === "smoke" ? "Tap an empty square"
@@ -788,15 +967,22 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
       <div className="mid">
         <div
           className="board-wrap table-board"
+          onPointerDown={(ev) => {
+            if (dealing) setDealing(false);
+            drag.handlers.onPointerDown(ev);
+          }}
           onPointerMove={(ev) => {
-            if (ev.pointerType !== "mouse" || sel !== null || busy) return;
+            drag.handlers.onPointerMove(ev);
+            if (ev.pointerType !== "mouse" || sel !== null || busy || drag.dragging !== null) return;
             const el = (ev.target as HTMLElement).closest?.("#board .c");
-            if (!el || !boardRef.current) return setInspect(null);
+            if (!el || !boardRef.current) { look(null, -1); return; }
             const idx = Array.prototype.indexOf.call(boardRef.current.children, el);
             const p = viewRef.current[idx];
-            setInspect(p && (p.side === 1 || peeks.has(p.id) || over) ? p : null);
+            look(p && (p.side === 1 || peeks.has(p.id) || over) ? p : null, idx);
           }}
-          onPointerLeave={() => sel === null && setInspect(null)}
+          onPointerUp={drag.handlers.onPointerUp}
+          onPointerCancel={drag.handlers.onPointerCancel}
+          onPointerLeave={() => { if (sel === null && drag.dragging === null) look(null, -1); }}
         >
           <section id="board" ref={boardRef as React.RefObject<HTMLElement>} aria-label="Battlefield">
             {view.map((p, i) => {
@@ -816,7 +1002,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
                 s.smoke?.i === i ? " smoke" : "",
                 p && p.vip && s.mission === "extraction" ? " vip" : "",
                 p && p.k ? " vet" : "",
-                p && !show && p.moved ? " tell-moved" : "",
+                p && !show && p.moved ? "tell-moved" : "",
                 !p && s.gifts?.includes(i) ? " gift" : "",
               ].filter(Boolean).join(" ");
               return (
@@ -826,10 +1012,10 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
                   show={show}
                   className={cls}
                   dataK={p && p.k ? "▲".repeat(Math.min(p.k, 3)) : undefined}
-                  dataDir={moves.includes(i) ? dirLabel(sel!, i) : undefined}
+                  dataDir={moves.includes(i) && focus !== null ? dirLabel(focus, i) : undefined}
                   ariaLabel={p ? (show ? RANK_NAME[p.t] : p.moved ? "Hidden enemy card, has moved" : "Hidden enemy card") : isHz ? "Crate" : `Empty, column ${(i % BOARD_W) + 1}, row ${Math.floor(i / BOARD_W) + 1}`}
                   onClick={() => {
-                    if (over || busy) return;
+                    if (drag.swallowed() || over || busy || lockRef.current) return;
                     tapBattle(i);
                   }}
                   style={{
@@ -844,10 +1030,11 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
         </div>
         {say && foe && <p className="foe-say" aria-live="polite"><b>{foe.name}</b> {say}</p>}
         {tip && <p className="coach" aria-live="polite">{tip}</p>}
-        {(status0 || hint) && <p id="hint">{status0 || hint}</p>}
+        {(status0 || hint) && <p id="hint" className={status0 ? "chain" : ""}>{status0 || hint}</p>}
       </div>
 
-      <div className={`inspect${inspect ? " on" : ""}`} aria-hidden={!inspect}>
+      {/* the big look at a hovered card: beside its square, never cut off */}
+      <div className={`inspect${inspect ? " on" : ""}`} style={inspectStyle} aria-hidden={!inspect}>
         {inspect && (
           <>
             <i style={{ backgroundImage: `url(${img(inspect.t)})` }} />
@@ -856,7 +1043,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
         )}
       </div>
 
-      {/* trail of the last move */}
+      {/* trail of the last move, drawn before the enemy's card travels */}
       <svg id="fx" aria-hidden="true">
         {fxPath && (
           <path className={fxPath.cls} d={fxPath.d} transform={`translate(${fxPath.tx} ${fxPath.ty}) rotate(${fxPath.rot})`} />

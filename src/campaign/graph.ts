@@ -31,6 +31,8 @@ export const EDGES: Record<string, string[]> = {
   e: ["g"],
   f: ["g"],
 };
+/** Which nodes lead straight to `id`: the "unlocks after" line on the map. */
+export const leadsTo = (id: string): string[] => Object.entries(EDGES).filter(([, to]) => to.includes(id)).map(([from]) => from);
 
 export const ENTRY_NODE = "a";
 

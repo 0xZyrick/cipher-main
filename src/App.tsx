@@ -27,13 +27,14 @@ import { useRating } from "./rating/useRating.ts";
 import { linkGuest } from "./chain/guest.ts";
 import { matchBot, rankFor, type BotId } from "./rating/elo.ts";
 import { RankedMatch } from "./chain/rankedMatch.ts";
-import { Debrief, computeStars, type DebriefData } from "./ui/screens/Debrief.tsx";
+import { Debrief, computeStars, type ChainState, type DebriefData } from "./ui/screens/Debrief.tsx";
+import { achievementsOf, applyBattle, freshAchievements, lastEarned, seededAchievements, type Achievement, type AchievementRecord } from "./campaign/achievements.ts";
 import { getSkin, saveSkin } from "./ui/skin.ts";
 import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
 import { useSession } from "./chain/session.tsx";
 import { chainReady, txLink, warmUpServices } from "./chain/config.ts";
 import { shortAddress } from "./chain/identity.ts";
-import { humanError } from "./errors.ts";
+import { humanError, safeError } from "./errors.ts";
 
 type Screen = "boot" | "login" | "home" | "normal-setup" | "map" | "briefing" | "battle" | "debrief" | "ranked-setup" | "leaderboard" | "duel";
 interface InstallPromptEvent extends Event {
@@ -57,6 +58,10 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("boot");
   const [ctx, setCtx] = useState<BattleCtx | null>(null);
   const [debrief, setDebrief] = useState<DebriefData | null>(null);
+  /** Starknet recording the result that is already on screen. */
+  const [chain, setChain] = useState<{ state: ChainState; note: string | null }>({ state: "none", note: null });
+  const settleJob = useRef<object | null>(null);
+  const settleFn = useRef<(() => Promise<string | undefined>) | null>(null);
   const [battleKey, setBattleKey] = useState(0);
   const [isFinalNode, setIsFinalNode] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
@@ -188,21 +193,22 @@ export function App() {
   };
 
   // ---------- ranked: matched to the bot nearest your rating; only this mode moves the rating ----------
-  const startRanked = () => {
+  /** Every battleground is open to ranked: the chosen one is sent with the match. */
+  const startRanked = (m: MissionId = "coastline") => {
     if (!session.address) { setScreen("login"); return; }
     const bot = matchBot(rating.player?.rating ?? 1000);
-    trackEvent("battle_start", { mode: "ranked", mission_id: "coastline" });
+    trackEvent("battle_start", { mode: "ranked", mission_id: m });
     setCtx({
       mode: "ranked",
       bot,
-      remote: new RankedMatch(session, { ranked: true, name: publicName }),
+      remote: new RankedMatch(session, { ranked: true, name: publicName, mission: m }),
       snapshot: [],
-      config: { mission: "coastline", profile: bot.id, upgrades: [], roster: [], seed: randSeed() },
+      config: { mission: m, profile: MISSIONS[m].profile, upgrades: [], roster: [], seed: randSeed() },
     });
     setBattleKey((k) => k + 1);
     setScreen("battle");
   };
-  /** Record a finished ranked match and show the result on the debrief. */
+  /** Read the rating the contract wrote, once the result is recorded. */
   const settleRanked = (bot: { name: string }) => {
     const before = rating.player?.rating ?? 1000;
     // the contract has already rated the match: read what it wrote
@@ -213,6 +219,46 @@ export function App() {
         rating: { before, after: p.rating, delta: p.rating - before, opponent: bot.name, promoted: rankFor(p.rating).min > rankFor(before).min ? rankFor(p.rating).name : null },
       }));
     });
+  };
+
+  /**
+   * Record the result on Starknet while the player already looks at it. The report waits for the confirm;
+   * the replay does not. `settle` can be retried, so a failed attempt is simply run again.
+   */
+  const recordResult = (settle: () => Promise<string | undefined>, ranked: boolean, bot?: { name: string }) => {
+    const job = {};
+    settleJob.current = job;
+    settleFn.current = settle;
+    setChain({ state: "saving", note: null });
+    void settle()
+      .then((tx) => {
+        if (settleJob.current !== job) return;
+        setChain({ state: "done", note: null });
+        if (tx) setDebrief((d) => (d ? { ...d, txUrl: txLink(tx) } : d));
+        if (ranked && bot) settleRanked(bot);
+      })
+      .catch((e) => {
+        console.error("Could not record the result", e);
+        if (settleJob.current !== job) return;
+        setChain({ state: "failed", note: safeError(e) });
+      });
+  };
+  const retryResult = () => { if (settleFn.current) recordResult(settleFn.current, (ctx?.mode ?? "normal") === "ranked", ctx?.bot); };
+
+  // ---------- achievements ----------
+  /** Medals so far. A player from before medals existed starts with their battles counted. */
+  const achRecord: AchievementRecord = save.achievements ?? achievementsOf(save.stats.battlesWon + save.stats.battlesLost > 0 ? seededAchievements(save.stats.battlesWon, save.stats.battlesLost) : freshAchievements());
+  /** Fold one finished match in. Returns the medal to celebrate, and how many wait behind it. */
+  const medalFor = (mark: { victory: boolean; ranked: boolean; clean: boolean; turns: number }): { medal: Achievement | null; queued: number } => {
+    const { record, celebrated } = applyBattle(achRecord, mark);
+    update((d) => ({ ...d, achievements: record }));
+    return { medal: celebrated, queued: record.pending.length };
+  };
+  /** A finished duel counts as a match too; its medal is shown on the result sheet. */
+  const duelMedal = (won: boolean): Achievement | null => {
+    const { medal } = medalFor({ victory: won, ranked: false, clean: false, turns: 99 });
+    update((d) => ({ ...d, stats: { ...d.stats, battlesWon: d.stats.battlesWon + (won ? 1 : 0), battlesLost: d.stats.battlesLost + (won ? 0 : 1) } }));
+    return medal;
   };
 
   // ---------- challenge campaign ----------
@@ -304,7 +350,8 @@ export function App() {
   };
 
   // ---------- battle end ----------
-  const finishBattle = (out: BattleOutcome, state: BattleState, txHash?: string) => {
+  /** Called the moment the battle is over. `settle` records it on Starknet underneath, while the result is already up. */
+  const finishBattle = (out: BattleOutcome, state: BattleState, _txHash?: string, settle?: () => Promise<string | undefined>) => {
     const { stars, officersLost } = computeStars(state);
     trackEvent("battle_end", {
       mode: ctx?.mode ?? "normal",
@@ -316,13 +363,19 @@ export function App() {
     const captured = state.lost.filter((p) => p.side === 0).length;
     const fell = state.lost.filter((p) => p.side === 1).length;
     const victory = out.victory;
+    const mode = ctx?.mode ?? "normal";
     setIsFinalNode(!!ctx?.node && nodeById(ctx.node).final === true && victory);
-    if (ctx?.mode === "ranked" && ctx.bot) settleRanked(ctx.bot);
     const PLACES: Record<string, string> = { coastline: "Coastline", railyard: "Rail Yard", nightstorm: "Night Storm", extraction: "Extraction", enemycommand: "Enemy Command" };
     const nextIds = ctx?.mode === "challenge" && ctx.node ? EDGES[ctx.node] ?? [] : [];
-    const xp = xpForBattle({ victory, stars, mode: ctx?.mode ?? "normal", final: !!ctx?.node && nodeById(ctx.node).final === true });
+    const xp = xpForBattle({ victory, stars, mode, final: !!ctx?.node && nodeById(ctx.node).final === true });
     const xpBefore = save.career?.xp ?? 0;
-    update((d) => ({ ...d, career: { xp: (d.career?.xp ?? 0) + xp.total } }));
+    // the first match earns its medal win or lose; the next ones follow, one celebration per battle
+    const { medal, queued } = medalFor({ victory, ranked: mode === "ranked", clean: !officersLost, turns: out.turns });
+    update((d) => ({
+      ...d,
+      career: { xp: (d.career?.xp ?? 0) + xp.total },
+      stats: { ...d.stats, battlesWon: d.stats.battlesWon + (victory ? 1 : 0), battlesLost: d.stats.battlesLost + (victory ? 0 : 1) },
+    }));
     setDebrief({
       career: { before: xpBefore, after: xpBefore + xp.total, lines: xp.lines },
       place: PLACES[state.mission],
@@ -337,12 +390,10 @@ export function App() {
       captured,
       fell,
       reason: out.reason,
-      txUrl: txHash ? txLink(txHash) : undefined,
+      achievement: medal ?? undefined,
+      queued,
+      skin,
     });
-    update((d) => ({
-      ...d,
-      stats: { ...d.stats, battlesWon: d.stats.battlesWon + (victory ? 1 : 0), battlesLost: d.stats.battlesLost + (victory ? 0 : 1) },
-    }));
     if (ctx?.mode === "challenge" && ctx.node) {
       const node = ctx.node;
       update((d) => {
@@ -362,6 +413,9 @@ export function App() {
       });
     }
     setScreen("debrief");
+    // the result is on screen; Starknet records it underneath, and the report waits for that
+    if (settle) recordResult(settle, mode === "ranked", ctx?.bot);
+    else setChain({ state: "none", note: null });
   };
 
   const afterVictory = () => {
@@ -390,15 +444,15 @@ export function App() {
       }
       setScreen("map");
     } else {
-      // normal and ranked: another battle with a fresh seed
-      if (ctx?.mode === "ranked") startRanked();
+      // normal and ranked: another battle with a fresh seed, on the same battleground
+      if (ctx?.mode === "ranked") startRanked(ctx.config.mission);
       else if (ctx) startNormal(ctx.config.mission);
     }
   };
 
   const redeploy = () => {
     if (!ctx) return;
-    if (ctx.mode === "ranked") { startRanked(); return; }
+    if (ctx.mode === "ranked") { startRanked(ctx.config.mission); return; }
     if (ctx.mode === "normal") { startNormal(ctx.config.mission); return; }
     setCtx({ ...ctx, config: { ...ctx.config, roster: ctx.snapshot, seed: randSeed() } });
     setBattleKey((k) => k + 1);
@@ -437,7 +491,10 @@ export function App() {
     onSkin: () => { const next = skin === "army" ? "animals" : "army"; saveSkin(next); setSkin(next); },
     onFestive: () => { setXmasOff(!festiveOff); setFestiveOff(!festiveOff); },
   };
-  const battleHud: BattleHud = { name: myName, ranked: ctx?.mode === "ranked", settings: settingsProps, onRestart: restartBattle, onExit: exitBattle };
+  const battleHud: BattleHud = {
+    name: myName, ranked: ctx?.mode === "ranked", settings: settingsProps, onRestart: restartBattle, onExit: exitBattle,
+    onStopped: () => { setCtx(null); setScreen("ranked-setup"); },
+  };
 
   // ---------- boot flow ----------
   if (screen === "boot") return <Boot onDone={() => setScreen("login")} />;
@@ -477,6 +534,9 @@ export function App() {
           rating={rating.player?.rating ?? null}
           career={careerFor(save.career?.xp ?? 0)}
           campaign={{ started: !!save.campaign, cleared: save.campaign?.done.length ?? 0, stars: Object.values(save.campaign?.stars ?? {}).reduce((a, b) => a + b, 0), next: save.campaign ? availableNodes(save.campaign.pos, save.campaign.done).map((id) => nodeById(id).name).join(" or ") : "" }}
+          achievement={lastEarned(achRecord)}
+          achievements={achRecord.earned.length}
+          skin={skin}
           onRanked={() => setScreen("ranked-setup")}
           onProfile={() => setProfileOpen(true)}
           onSettings={() => setSettingsOpen(true)}
@@ -488,9 +548,22 @@ export function App() {
         />
       )}
 
-      {screen === "duel" && <Duel onExit={() => { if (window.location.hash.startsWith("#duel=")) history.replaceState(null, "", window.location.pathname); setScreen("home"); }} />}
+      {screen === "duel" && <Duel skin={skin} onResult={duelMedal} onExit={() => { if (window.location.hash.startsWith("#duel=")) history.replaceState(null, "", window.location.pathname); setScreen("home"); }} />}
       {screen === "leaderboard" && <Leaderboard me={rating.player} onBack={() => setScreen("home")} />}
-      {profileOpen && rating.player && <ProfilePanel player={rating.player} portrait={portraitFor(myName, "")} onClose={() => setProfileOpen(false)} />}
+      {profileOpen && (
+        <ProfilePanel
+          player={rating.player}
+          portrait={portraitFor(myName, "")}
+          name={myName}
+          record={{ won: save.stats.battlesWon, lost: save.stats.battlesLost }}
+          career={careerFor(save.career?.xp ?? 0)}
+          achievements={achRecord}
+          skin={skin}
+          guest={!session.address}
+          onSignIn={() => { setProfileOpen(false); setScreen("login"); }}
+          onClose={() => setProfileOpen(false)}
+        />
+      )}
       {settingsOpen && (
         <SettingsModal
           {...settingsProps}
@@ -511,7 +584,7 @@ export function App() {
       )}
 
       {screen === "ranked-setup" && (
-        <NormalSetup only="coastline" onPick={startRanked} onBack={() => setScreen("home")} />
+        <NormalSetup mode="ranked" onPick={startRanked} onBack={() => setScreen("home")} />
       )}
 
       {screen === "map" && save.campaign && (
@@ -555,6 +628,8 @@ export function App() {
           data={debrief}
           mode={ctx?.mode ?? "normal"}
           isFinal={isFinalNode}
+          chain={chain}
+          onRetry={retryResult}
           onContinue={afterVictory}
           onRedeploy={redeploy}
           onRetreat={retreat}

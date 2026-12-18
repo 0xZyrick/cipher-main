@@ -1,6 +1,6 @@
 // Challenge campaign map: the MGRS war theatre rendered over the verified 7-node graph.
 import { useLayoutEffect, useRef, useState } from "react";
-import { NODES, availableNodes, nodeById } from "../../campaign/graph.ts";
+import { NODES, availableNodes, leadsTo, nodeById } from "../../campaign/graph.ts";
 import { upgradeMeta } from "../../campaign/upgrades.ts";
 import { MISSIONS } from "../../game/missions.ts";
 import { Brass, Chip, Sheet } from "../components.tsx";
@@ -53,6 +53,14 @@ export function MapScreen({ campaign, onOpenNode, onSupplyPick, onReconChoice, o
   }, [detail, supplyOffer, reconOpen]);
 
   const avail = availableNodes(campaign.pos, campaign.done);
+  /** Why a node is closed, on the node itself: the route to it, or that its turn has passed. */
+  const lockNote = (id: string): string | null => {
+    const after = leadsTo(id);
+    // every predecessor is behind the player and this node is not next: a side stop whose turn has passed
+    if (after.length && after.every((p) => campaign.done.includes(p) || campaign.pos === p)) return "Not on this route";
+    const next = after.filter((p) => !campaign.done.includes(p) && campaign.pos !== p);
+    return next.length ? `Unlocks after ${next.map((p) => nodeById(p).name).join(" or ")}` : "Unlocks later in the campaign";
+  };
   const openNode = (id: string) => {
     const n = nodeById(id);
     if (n.type === "supply") {
@@ -94,13 +102,15 @@ export function MapScreen({ campaign, onOpenNode, onSupplyPick, onReconChoice, o
               const done = campaign.done.includes(n.id);
               const now = avail.includes(n.id);
               const stars = campaign.stars[n.id] ?? 0;
+              const lock = !done && !now ? lockNote(n.id) : null;
               return (
                 <button
                   key={n.id}
-                  className={`node${done ? " done" : ""}${now ? " now" : ""}`}
+                  className={`node${done ? " done" : ""}${now ? " now" : ""}${lock ? " locked" : ""}`}
                   disabled={!now || !!detail}
                   ref={(el) => { nodeRefs.current[n.id] = el; }}
                   onClick={() => openNode(n.id)}
+                  aria-label={lock ? `${n.name}: ${lock}` : n.name}
                 >
                   <span className="glyph" aria-hidden="true">{done ? "✓" : GLYPH[n.type]}</span>
                   {n.name}
@@ -111,6 +121,7 @@ export function MapScreen({ campaign, onOpenNode, onSupplyPick, onReconChoice, o
                         : <span key={i} className="empty" />,
                     )}
                   </span>
+                  {lock && <small className="node-lock">{lock}</small>}
                 </button>
               );
             })}
@@ -131,7 +142,7 @@ export function MapScreen({ campaign, onOpenNode, onSupplyPick, onReconChoice, o
           <div className="objective">
             {campaign.done.length >= 5 && campaign.pos === "g"
               ? "Enemy command is the final node — take it and the campaign is won."
-              : "Select a highlighted node. Numbered medallions are combat missions; the Supply Drop and Recon Post are side stops."}
+              : "Pick a highlighted node. Numbered medallions are combat missions; the Supply Drop and Recon Post are side stops. Closed nodes say what opens them."}
           </div>
         )}
       </div>

@@ -1,38 +1,84 @@
-// Cipher Command Profile: opened from the home badge (there is no profile screen).
+// Cipher Command Profile: a dossier in two columns. Identity and career on the left, the rank ladder and the
+// record on the right, then every achievement medal: the first-match medal first, the rest in order earned.
 import { useEffect, useState } from "react";
 import { Brass } from "./components.tsx";
 import { Modal } from "./hud.tsx";
-import { Insignia } from "./insignia.tsx";
-import { rankProgress } from "../rating/elo.ts";
+import { RankStrip } from "./RankStrip.tsx";
+import { AchievementTile } from "./AchievementCard.tsx";
+import { ACHIEVEMENTS, achievementsOf } from "../campaign/achievements.ts";
+import { CURRENT_SEASON } from "../rating/elo.ts";
 import { fetchProfile, type MatchRecord, type PlayerRating } from "../rating/store.ts";
 
-export function ProfilePanel({ player, portrait, onClose }: { player: PlayerRating; portrait: string; onClose: () => void }) {
+export function ProfilePanel({ player, portrait, name, record, career, achievements, skin, guest, onSignIn, onClose }: {
+  /** The on-chain rating. Null for a guest, who has none. */
+  player: PlayerRating | null;
+  portrait: string;
+  name: string;
+  record: { won: number; lost: number };
+  career: { level: number; title: string };
+  achievements: ReturnType<typeof achievementsOf>;
+  skin: "army" | "animals";
+  /** A guest: the profile lives only on this device until they sign in. */
+  guest?: boolean;
+  onSignIn?: () => void;
+  onClose: () => void;
+}) {
   const [hist, setHist] = useState<MatchRecord[]>([]);
-  useEffect(() => { void fetchProfile(player.id, player.name).then((p) => setHist(p.history)).catch((e) => console.error("Could not load match history", e)); }, [player.id, player.rating]);
-  const p = rankProgress(player.rating);
+  const id = player?.id ?? "";
+  const rating = player?.rating ?? 0;
+  useEffect(() => {
+    if (!player) { setHist([]); return; }
+    let dead = false;
+    void fetchProfile(player.id, player.name).then((p) => { if (!dead) setHist(p.history); }).catch((e) => console.error("Could not load match history", e));
+    return () => { dead = true; };
+  }, [player, id, rating]);
+  const earned = achievements.earned;
+  const won = record.won, lost = record.lost;
+  const played = won + lost;
   return (
-    <Modal title="Cipher Command Profile" onClose={onClose}>
+    <Modal title="Cipher Command Profile" onClose={onClose} wide>
       <div className="prof">
-        <span className="prof-art" style={{ backgroundImage: `url(${portrait})` }} />
-        <Insignia rank={p.rank.id} size={96} />
-        <h3>{p.rank.name}</h3>
-        <b className="prof-rating">{player.rating.toLocaleString("en-US")}</b>
-        <small>Competitive rating</small>
-        {p.next ? (
-          <div className="prof-prog">
-            <div className="bar"><i style={{ width: `${Math.round(p.fraction * 100)}%` }} /></div>
-            <div className="row"><span>{p.rank.min.toLocaleString("en-US")} {p.rank.name}</span><span>Progress to {p.next.name}: {p.into} / {p.span}</span><span>{p.next.min.toLocaleString("en-US")} {p.next.name}</span></div>
+        <div className="prof-id">
+          <span className="prof-art" style={{ backgroundImage: `url(${portrait})` }} />
+          <b className="prof-name">{name}</b>
+          <small className="prof-tag">Commander</small>
+          <span className="prof-career">Level {career.level} · {career.title}</span>
+        </div>
+        <div className="prof-main">
+          <RankStrip rating={player ? player.rating : null} season={CURRENT_SEASON.slice(1)} />
+          <div className="prof-rec">
+            <span><b>{player ? player.wins : won}</b> Wins</span>
+            <span><b>{player ? player.losses : lost}</b> Losses</span>
+            {player && <span><b>{player.draws}</b> Draws</span>}
           </div>
-        ) : <small>Highest rank reached</small>}
-        <div className="prof-rec"><span><b>{player.wins}</b> Wins</span><span><b>{player.losses}</b> Losses</span><span><b>{player.draws}</b> Draws</span></div>
-        <small>{player.wins + player.losses} ranked games · {player.wins + player.losses ? `${Math.round((100 * player.wins) / (player.wins + player.losses))}% won, ${Math.round((100 * player.losses) / (player.wins + player.losses))}% lost` : "no win rate yet"}</small>
-        <ul className="prof-hist">
+          <small className="prof-rate">
+            {player
+              ? (player.wins + player.losses ? `${player.wins + player.losses} ranked matches · ${Math.round((100 * player.wins) / (player.wins + player.losses))}% won` : "No ranked matches yet")
+              : played ? `${played} matches · ${Math.round((100 * won) / played)}% won` : "No matches yet. Your first one earns a medal."}
+          </small>
+        </div>
+      </div>
+      {player && (
+        <ul className="prof-hist" aria-label="Ranked match history">
           {hist.length === 0 && <li className="none">No ranked matches yet.</li>}
           {hist.map((m) => (
             <li key={m.id}><span>vs {m.opponentName}</span><span className={m.result}>{m.result}</span><b className={m.delta >= 0 ? "up" : "down"}>{m.delta >= 0 ? "+" : ""}{m.delta}</b></li>
           ))}
         </ul>
-      </div>
+      )}
+      <section className="prof-ach" aria-label="Achievements">
+        <h3>Achievements <span>{earned.length} / {ACHIEVEMENTS.length}</span></h3>
+        {achievements.pending.length > 0 && <p className="prof-queue">{achievements.pending.length} more {achievements.pending.length === 1 ? "earns" : "earn"} a moment after your next {achievements.pending.length === 1 ? "battle" : "battles"}.</p>}
+        <ul className="ach-grid">
+          {ACHIEVEMENTS.map((a) => <AchievementTile key={a.id} a={a} earned={earned.includes(a.id)} skin={skin} />)}
+        </ul>
+      </section>
+      {guest && onSignIn && (
+        <div className="prof-sign">
+          <p>This profile lives only on this device. Sign in to keep your rank, matches and medals on every device.</p>
+          <Brass onClick={onSignIn}>Sign in</Brass>
+        </div>
+      )}
       <div className="cmd-actions"><Brass kind="alt" onClick={onClose}>Close</Brass></div>
     </Modal>
   );

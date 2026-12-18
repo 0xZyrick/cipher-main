@@ -101,6 +101,24 @@ export function dust(b: Box, power = 1): void {
   smokeAt({ x: b.x, y: b.y + b.h * 0.7, w: b.w, h: b.h * 0.3 }, { count: Math.round(6 * power), size: 0.5, life: 520, color: [190, 170, 140], alpha: 0.35, rise: 8 });
 }
 
+/** A pulsing ring on a tile, shown while the other side is about to act from there. Returns the cleanup. */
+export function pulseRing(b: Box, tone: "foe" | "mine" = "foe"): () => void {
+  const el = document.createElement("div");
+  el.className = `fx-ring ${tone}`;
+  el.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`;
+  layer().appendChild(el);
+  return () => el.remove();
+}
+
+/** Brackets closing on the tile that is about to be attacked. Returns the cleanup. */
+export function crosshair(b: Box): () => void {
+  const el = document.createElement("div");
+  el.className = "fx-cross";
+  el.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`;
+  layer().appendChild(el);
+  return () => el.remove();
+}
+
 // ---------- the destruction: crack, blow up, smoke, scatter ----------
 interface Pt { x: number; y: number }
 function perimeter(): Pt[] {

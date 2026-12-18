@@ -33,10 +33,11 @@ export function IconBtn({ label, icon, onClick, danger, disabled }: { label: str
   );
 }
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose: () => void; /** A dossier-style modal with two columns. */ wide?: boolean }) {
   return (
     <div className="cmd-modal" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
-      <div className="cmd-sheet" onClick={(e) => e.stopPropagation()}>
+      <div className={`cmd-sheet${wide ? " wide" : ""}`} onClick={(e) => e.stopPropagation()}>
+        <button className="sheet-x" onClick={onClose} aria-label="Close" title="Close">×</button>
         <h2>{title}</h2>
         {children}
       </div>
@@ -74,37 +75,61 @@ export interface SettingsProps {
   extra?: SettingsExtra;
 }
 export function SettingsModal(p: SettingsProps) {
-  const [more, setMore] = useState(false);
   const [sure, setSure] = useState(false);
-  const Row = ({ label, on, onClick, danger, disabled }: { label: string; on: string; onClick: () => void; danger?: boolean; disabled?: boolean }) => (
-    <button className={`set-row${danger ? " danger" : ""}`} onClick={onClick} disabled={disabled}><span>{label}</span><b>{on}</b></button>
-  );
   const x = p.extra;
+  /** One setting, flipped by a switch. */
+  const Toggle = ({ label, on, onClick, hint, disabled }: { label: string; on: boolean; onClick: () => void; hint?: string; disabled?: boolean }) => (
+    <button type="button" role="switch" aria-checked={on} className={`set-tg${on ? " on" : ""}`} onClick={onClick} disabled={disabled}>
+      <span className="set-txt"><b>{label}</b>{hint && <small>{hint}</small>}</span>
+      <span className="set-knob" aria-hidden="true"><i /></span>
+    </button>
+  );
+  /** A setting with a few named choices. */
+  const Choice = <Id extends string>({ label, value, options, onPick, hint }: { label: string; value: Id; options: { id: Id; name: string }[]; onPick: (id: Id) => void; hint?: string }) => (
+    <div className="set-choice">
+      <span className="set-txt"><b>{label}</b>{hint && <small>{hint}</small>}</span>
+      <span className="set-opts" role="radiogroup" aria-label={label}>
+        {options.map((o) => <button key={o.id} type="button" role="radio" aria-checked={o.id === value} className={o.id === value ? "on" : ""} onClick={() => onPick(o.id)}>{o.name}</button>)}
+      </span>
+    </div>
+  );
+  const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+    <section className="set-sec"><h3>{title}</h3>{children}</section>
+  );
+  const Action = ({ label, value, onClick, disabled, danger }: { label: string; value: string; onClick: () => void; disabled?: boolean; danger?: boolean }) => (
+    <button className={`set-act${danger ? " danger" : ""}`} onClick={onClick} disabled={disabled}><b>{label}</b><span>{value}</span><i>›</i></button>
+  );
   return (
     <Modal title="Settings" onClose={p.onClose}>
-      <div className="set-list">
-        <Row label="Sound effects" on={p.sfx ? "On" : "Off"} onClick={p.onSfx} />
-        <Row label="Music" on={p.music ? "On" : "Off"} onClick={p.onMusic} />
-        <Row label="Animations" on={p.anim ? "On" : "Off"} onClick={p.onAnim} />
-        <Row label="Add to Home Screen" on={p.installed ? "Installed" : "Add"} onClick={p.onInstall} disabled={p.installed} />
-        {p.installMessage && <div className="set-row static" role="status"><span>{p.installMessage}</span></div>}
-        {p.onRestart && <Row label="Restart this battle" on="Restart" onClick={p.onRestart} />}
-        {x && (x.signedIn
-          ? <Row label={x.account} on="Sign out" onClick={() => { p.onClose(); x.onSignOut(); }} />
-          : <Row label="Guest" on="Sign in" onClick={() => { p.onClose(); x.onSignIn(); }} />)}
-        <Row label="Cards" on={p.skin === "army" ? "Army" : "Animals"} onClick={p.onSkin} />
-        <Row label="Christmas" on={p.festive ? "On" : "Off"} onClick={p.onFestive} />
-        <button className="set-row more" onClick={() => setMore((m) => !m)} aria-expanded={more}><span>More…</span><b>{more ? "−" : "+"}</b></button>
-        {more && (
-          <>
-            <Row label="Theme" on={p.theme === "table" ? "Wartime table" : "Blueprint"} onClick={p.onTheme} />
-            <Row label="Analytics" on={p.analyticsOn ? "On" : "Off"} onClick={p.onAnalytics} />
-            {x && <div className="set-row static"><span>Record</span><b>{x.record}</b></div>}
-            {x && <Row label="Progress" on={sure ? "Tap again to reset" : "Reset"} danger onClick={() => { if (!sure) { setSure(true); return; } p.onClose(); x.onReset(); }} />}
-            <div className="set-row soon"><span>Buy CP</span><b>Soon</b></div>
-            <div className="set-row static"><span>Icons</span><b><a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a></b></div>
-          </>
+      <div className="set-groups">
+        <Section title="Sound">
+          <Toggle label="Sound effects" hint="Cards, clashes and fanfares" on={p.sfx} onClick={p.onSfx} />
+          <Toggle label="Music" hint="The menu and battle beds" on={p.music} onClick={p.onMusic} />
+        </Section>
+        <Section title="Table">
+          <Toggle label="Animations" hint="Card clashes, moves and reveals" on={p.anim} onClick={p.onAnim} />
+          <Choice label="Card art" value={p.skin} options={[{ id: "army", name: "Army" }, { id: "animals", name: "Animals" }]} onPick={p.onSkin} />
+          <Choice label="Theme" value={p.theme} options={[{ id: "table", name: "Wartime table" }, { id: "blueprint", name: "Blueprint" }]} onPick={p.onTheme} />
+          <Toggle label="Holiday theme" hint="Snow and festive cards" on={p.festive} onClick={p.onFestive} />
+        </Section>
+        <Section title="App">
+          <Action label="Add to Home Screen" value={p.installed ? "Installed" : "Install"} onClick={p.onInstall} disabled={p.installed} />
+          {p.installMessage && <p className="set-msg" role="status">{p.installMessage}</p>}
+        </Section>
+        {x && (
+          <Section title="Account">
+            <div className="set-who"><span className="set-ava">{x.signedIn ? x.account.slice(0, 2).toUpperCase() : "GU"}</span><span className="set-txt"><b>{x.signedIn ? "Signed in" : "Playing as a guest"}</b><small>{x.signedIn ? x.account : "Sign in to keep your rank, matches and medals on every device."}</small></span></div>
+            <div className="set-pair"><span>Record</span><b>{x.record}</b></div>
+            <Action label={x.signedIn ? "Switch account" : "Sign in"} value={x.signedIn ? "Sign out" : "Choose an account"} onClick={() => { p.onClose(); if (x.signedIn) x.onSignOut(); else x.onSignIn(); }} />
+          </Section>
         )}
+        <Section title="More">
+          <Toggle label="Analytics" hint="Anonymous play counts. Never your moves or your name." on={p.analyticsOn} onClick={p.onAnalytics} />
+          {p.onRestart && <Action label="Restart this battle" value="From the first move" onClick={() => { p.onClose(); p.onRestart?.(); }} />}
+          {x && <Action label="Reset progress" value={sure ? "Tap again to erase" : "Erase career, campaign and medals"} danger onClick={() => { if (!sure) { setSure(true); return; } p.onClose(); x.onReset(); }} />}
+          <div className="set-pair soon"><span>Buy CP</span><b>Coming soon</b></div>
+          <div className="set-pair credit"><span>Icons</span><b><a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a></b></div>
+        </Section>
       </div>
       <div className="cmd-actions"><Brass kind="alt" onClick={p.onClose}>Close</Brass></div>
     </Modal>

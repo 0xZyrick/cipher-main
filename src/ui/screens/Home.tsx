@@ -1,6 +1,9 @@
 import type { CSSProperties } from "react";
-import { rankProgress } from "../../rating/elo.ts";
-import { Insignia } from "../insignia.tsx";
+import { CURRENT_SEASON } from "../../rating/elo.ts";
+import type { Achievement } from "../../campaign/achievements.ts";
+import { ACHIEVEMENTS } from "../../campaign/achievements.ts";
+import { RankStrip } from "../RankStrip.tsx";
+import { AchievementCard } from "../AchievementCard.tsx";
 // Home: one centred hub. A fan of cards, then the Campaign hero (the main hook, with your progress),
 // then three quick tiles (Single Player Normal, Ranked, Leaderboard) and a slim Multiplayer teaser.
 // Top left: your profile. Top right: settings.
@@ -8,13 +11,18 @@ import { TableScene } from "../components.tsx";
 import type { careerFor } from "../../campaign/career.ts";
 import { GameIcon, Icon } from "../hud.tsx";
 
-export function Home({ name, portrait, address, rating, career, campaign, onSignIn, onNormal, onRanked, onChallenge, onLeaderboard, onMultiplayer, onProfile, onSettings }: {
+export function Home({ name, portrait, address, rating, career, campaign, achievement, achievements, skin, onSignIn, onNormal, onRanked, onChallenge, onLeaderboard, onMultiplayer, onProfile, onSettings }: {
   name: string;
   portrait: string;
   address: string | null;
   rating: number | null;
   career: ReturnType<typeof careerFor>;
   campaign: { started: boolean; cleared: number; stars: number; next: string };
+  /** The newest medal, on the side of the hub. */
+  achievement: Achievement | null;
+  /** How many medals are earned. */
+  achievements: number;
+  skin: "army" | "animals";
   onSignIn: () => void;
   onNormal: () => void;
   onRanked: () => void;
@@ -25,12 +33,11 @@ export function Home({ name, portrait, address, rating, career, campaign, onSign
   onSettings: () => void;
 }) {
   const { started, cleared, stars, next } = campaign;
-  const rp = rankProgress(rating ?? 0);
 
   return (
     <TableScene className="home hm">
       <header className="hm-head">
-        <button className="hm-me" onClick={address ? onProfile : onSignIn} title="Profile">
+        <button className="hm-me" onClick={onProfile} title="Profile">
           <span className="hm-av" style={{ backgroundImage: `url(${portrait})` }} />
           <span className="hm-id">
             <b>{name}</b>
@@ -53,7 +60,7 @@ export function Home({ name, portrait, address, rating, career, campaign, onSign
           <button className="hm-play" onClick={onNormal}><GameIcon name="helmet" size={34} />Play<i>&rsaquo;</i></button>
           <button onClick={() => (address ? onRanked() : onSignIn())}><GameIcon name="laurels" size={26} />Ranked</button>
           <button onClick={onChallenge}><GameIcon name="helmet" size={26} />Campaign</button>
-          <button onClick={address ? onProfile : onSignIn}><GameIcon name="laurels" size={26} />Profile</button>
+          <button onClick={onProfile}><GameIcon name="laurels" size={26} />Profile</button>
           <button onClick={onSettings}><Icon d="gear" size={26} />Settings</button>
         </nav>
         <aside className="hm-side">
@@ -64,15 +71,15 @@ export function Home({ name, portrait, address, rating, career, campaign, onSign
             {started && <div className="hm-bar"><i style={{ width: `${Math.round((stars / 15) * 100)}%` }} /></div>}
             <button className="hm-gold" onClick={onChallenge}>{started ? "Continue" : "Start"} &rsaquo;</button>
           </section>
-          <section className="hm-card hm-rank">
-            <Insignia rank={rp.rank.id} size={64} />
-            <div>
-              <span className="hm-k">Current rank</span>
-              <h3>{address && rating !== null ? rp.rank.name : "Unranked"}</h3>
-              <p>{address && rating !== null ? (rp.next ? `${rating.toLocaleString("en-US")} / ${rp.next.min.toLocaleString("en-US")} RP` : `${rating.toLocaleString("en-US")} RP`) : "Sign in to play ranked"}</p>
-              <div className="hm-bar"><i style={{ width: `${address && rating !== null ? Math.round(rp.fraction * 100) : 0}%` }} /></div>
-            </div>
-          </section>
+          <button className="hm-card hm-rank" onClick={address ? onProfile : onSignIn} title={address ? "Your rank on the ladder" : "Sign in to play ranked"}>
+            <RankStrip rating={address ? rating : null} season={CURRENT_SEASON.slice(1)} mini />
+          </button>
+          {achievement && (
+            <button className="hm-card hm-medal" onClick={onProfile} title="Profile achievement">
+              <span className="hm-k">Latest medal · {achievements}/{ACHIEVEMENTS.length}</span>
+              <AchievementCard a={achievement} skin={skin} small />
+            </button>
+          )}
         </aside>
       </div>
       <div className="hm-boxes">

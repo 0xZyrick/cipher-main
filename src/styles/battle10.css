@@ -1,0 +1,84 @@
+/* battle10: the objective on the table, the hover look, the enemy's telegraph, the drag. Loaded after fix10.css. */
+
+/* ---------- the task of the battle, always on the table; a tap opens the full objective ---------- */
+#battle-screen .hud-top .obj-chip {
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 190px); padding: 7px 16px;
+  border: 1px solid #d9ad5a88; border-radius: 999px; background: linear-gradient(#0b0c12e6, #07080cf2); color: #f4e6c4;
+  white-space: nowrap; cursor: pointer; transition: border-color .15s, box-shadow .15s;
+}
+#battle-screen .hud-top .obj-chip:hover { border-color: #f0c875; box-shadow: 0 0 0 3px #e8a93a22, 0 6px 16px #000a; }
+#battle-screen .hud-top .obj-chip:focus-visible { outline: 2px solid #f0c875; outline-offset: 2px; }
+#battle-screen .hud-top .obj-chip b { font: 700 13px/1 var(--num); letter-spacing: .18em; text-transform: uppercase; color: #f0c875; }
+#battle-screen .hud-top .obj-chip span { font: 600 11px/1.2 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: #cdbd96; }
+#battle-screen .hud-top .obj-chip span.oc-task { font: 500 12px/1.2 var(--ui); letter-spacing: .01em; text-transform: none; color: #e6d8b4; }
+#battle-screen .hud-top .obj-chip span.oc-status { padding: 3px 9px; border: 1px solid #d9ad5a55; border-radius: 999px; background: #d9ad5a14; color: #ffe2a0; }
+#battle-screen .hud-top .obj-chip span.urgent { color: #ffab98; animation: f10urgent 1.2s ease-in-out infinite; }
+@keyframes f10urgent { 50% { opacity: .5; } }
+
+/* the objective card (the dialog, and the referee's whistle) */
+.obj-card { display: grid; justify-items: center; gap: 8px; width: 100%; }
+.obj-card h3 { margin: 2px 0 0; font: 700 clamp(20px, 4.4vw, 26px)/1.15 var(--num); letter-spacing: .08em; text-transform: uppercase; color: #f4e6c4; }
+.obj-card .oc-kicker { padding: 4px 10px; border: 1px solid #d9ad5a55; border-radius: 999px; font: 600 10.5px/1 var(--ui); letter-spacing: .3em; text-transform: uppercase; color: #f0c875; }
+.obj-card p.oc-task { margin: 0; max-width: 30ch; font: 500 16px/1.4 var(--ui); color: #eadfc6; }
+.obj-card p.oc-rule { margin: 0; max-width: 42ch; font: 400 13px/1.5 var(--body); color: #cdbd96; }
+.obj-card p.oc-rule.lose { color: #e39a82; }
+.obj-card .oc-progress { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.obj-card .oc-progress span { padding: 5px 9px; border: 1px solid #d9ad5a44; border-radius: 6px; background: #00000066; font: 600 11.5px/1.2 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: #f0dcae; }
+.obj-card ul.oc-stars { list-style: none; width: 100%; margin: 0; padding: 0; display: grid; gap: 6px; text-align: left; }
+.obj-card .oc-stars li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid #d9ad5a2e; border-radius: 8px; background: #ffffff0a; }
+.obj-card .oc-stars li > b { font: 700 13px/1.3 var(--num); letter-spacing: .08em; text-transform: uppercase; color: #a99a7a; }
+.obj-card .oc-stars li.ok > b { color: #ffd98a; }
+.obj-card .oc-stars li > span { font: 400 12.5px/1.4 var(--ui); color: #cdbd96; }
+.obj-card .oc-stars li > span em { font-style: normal; color: #f0dcae; }
+.obj-card p.oc-note { margin: 0; max-width: 42ch; font: 400 12px/1.4 var(--body); color: #a99a7a; }
+.obj-card .brass.big { margin-top: 6px; min-width: 0; }
+
+/* ---------- the hover look at a card: beside its square, inside the screen, with its name under it ---------- */
+#battle-screen.table-battle.cmd .inspect.on {
+  display: grid; position: fixed; right: auto; bottom: auto; top: auto; height: auto; width: auto;
+  z-index: 25; pointer-events: none; justify-items: center; gap: 4px; opacity: 1;
+}
+#battle-screen .inspect.on span { max-width: 100%; padding: 3px 9px; border: 1px solid #d9ad5a55; border-radius: 999px; background: #0b0c12e6; white-space: nowrap; font: 700 11px/1.2 var(--ui); letter-spacing: .18em; text-transform: uppercase; color: #ffe2a0; }
+#battle-screen .inspect.on i { width: 100%; aspect-ratio: 2 / 3; }
+
+/* ---------- the enemy's beat: its square pulses, the square it attacks is bracketed ---------- */
+#table-fx .fx-ring, #table-fx .fx-cross { position: fixed; pointer-events: none; }
+#table-fx .fx-ring { z-index: 1; border-radius: 9px; border: 2px solid #ff6a4c; box-shadow: 0 0 0 1px #0009, 0 0 18px #ff5a44aa, inset 0 0 14px #ff5a4433; animation: f10ring .62s ease-out infinite; }
+#table-fx .fx-ring.mine { border-color: #62b4ff; box-shadow: 0 0 0 1px #0009, 0 0 18px #62b4ffaa, inset 0 0 14px #62b4ff33; }
+@keyframes f10ring { from { opacity: 1; transform: scale(.92); } to { opacity: .3; transform: scale(1.12); } }
+#table-fx .fx-cross {
+  --c: #ff7a5c; z-index: 2;
+  filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 2px var(--c));
+  animation: f10cross .46s ease-in-out infinite alternate;
+  background:
+    linear-gradient(var(--c), var(--c)) left top / 38% 2px no-repeat, linear-gradient(var(--c), var(--c)) left top / 2px 38% no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / 38% 2px no-repeat, linear-gradient(var(--c), var(--c)) right top / 2px 38% no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / 38% 2px no-repeat, linear-gradient(var(--c), var(--c)) left bottom / 2px 38% no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / 38% 2px no-repeat, linear-gradient(var(--c), var(--c)) right bottom / 2px 38% no-repeat;
+}
+@keyframes f10cross { from { opacity: .6; transform: scale(1.05); } to { opacity: 1; transform: scale(.97); } }
+#battle-screen #board .c.casting { animation: f10cast .36s ease-in-out infinite alternate; }
+@keyframes f10cast { from { filter: brightness(1) drop-shadow(0 0 0 #ff5a4400); } to { filter: brightness(1.35) drop-shadow(0 0 8px #ff5a44cc); } }
+
+/* ---------- the drag on touch: the carried card lifts, its square empties, a good square lights up ---------- */
+#table-fx .fx-card.fx-drag { z-index: 5; pointer-events: none; opacity: .96; transform: scale(1.07) rotate(-3deg); box-shadow: 0 0 0 2px #ffd98a, 0 0 22px #e8a93a99, 0 20px 30px #000c; }
+#battle-screen #board .c.dragging { opacity: .35; filter: grayscale(.7); }
+#battle-screen #board .c.over { border-color: #7be08a; background-color: #7be08a26; box-shadow: inset 0 0 0 3px #7be08a, 0 0 16px #7be08a88; }
+#battle-screen #board .c.over.go { background-color: #7be08a3d; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 900px), (max-height: 620px) {
+  #battle-screen .hud-top .obj-chip { left: 0; top: 0; transform: none; max-width: calc(100vw - 190px); flex-wrap: wrap; row-gap: 3px; padding: 6px 10px; border-radius: 12px; white-space: normal; }
+  #battle-screen .hud-top .obj-chip .oc-task { display: none; }
+  #battle-screen .hud-top .obj-chip b { font-size: 11.5px; letter-spacing: .12em; }
+  #battle-screen .hud-top .obj-chip span { font-size: 10.5px; }
+  #battle-screen.table-battle.cmd .inspect.on { display: none; }
+}
+@media (min-width: 901px) and (max-height: 620px) {
+  #battle-screen .hud-top .obj-chip { left: 50%; transform: translateX(-50%); flex-wrap: nowrap; }
+  #battle-screen .hud-top .obj-chip .oc-task { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #table-fx .fx-ring, #table-fx .fx-cross, #battle-screen #board .c.casting, #battle-screen .hud-top .obj-chip span.urgent { animation: none; }
+}
+html[data-anim="off"] #table-fx .fx-ring, html[data-anim="off"] #table-fx .fx-cross, html[data-anim="off"] #battle-screen #board .c.casting { animation: none; }
