@@ -78,7 +78,7 @@
 
 /* ---------- the end screen sits on the same table ---------- */
 #debrief-screen { position: relative; }
-#debrief-screen > :not(.scene-wood):not(.scene-vignette) { position: relative; z-index: 3; }
+#debrief-screen > :not(.scene-wood):not(.scene-vignette):not(.col-moment) { position: relative; z-index: 3; }
 #debrief-screen .scene-wood, #debrief-screen .scene-vignette { position: fixed; }
 .tx-link { color: var(--accent-2); font: 600 12px var(--ui); letter-spacing: 0.14em; text-shadow: 0 1px 4px #000; }
 

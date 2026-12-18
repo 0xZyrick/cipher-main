@@ -3,7 +3,7 @@ import { setXmasOff, xmasInSeason, xmasOn } from "./ui/xmas.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sound } from "./audio/sound.ts";
 import { isAnalyticsEnabled, setAnalyticsEnabled, trackEvent, trackScreenView } from "./analytics/index.ts";
-import { loadSave, persistSave, freshSave, wipeSave, type SaveData } from "./campaign/save.ts";
+import { loadSave, persistSave, freshSave, wipeSave, type SaveData, type SaveToast } from "./campaign/save.ts";
 import { availableNodes, EDGES, nodeById } from "./campaign/graph.ts";
 import { newUnlocks, perksFor } from "./campaign/rewards.ts";
 import { careerFor, xpForBattle } from "./campaign/career.ts";
@@ -28,7 +28,7 @@ import { linkGuest } from "./chain/guest.ts";
 import { matchBot, rankFor, type BotId } from "./rating/elo.ts";
 import { RankedMatch } from "./chain/rankedMatch.ts";
 import { Debrief, computeStars, type ChainState, type DebriefData } from "./ui/screens/Debrief.tsx";
-import { achievementsOf, applyBattle, freshAchievements, lastEarned, seededAchievements, type Achievement, type AchievementRecord } from "./campaign/achievements.ts";
+import { achievementsOf, applyBattle, freshAchievements, lastEarned, seededAchievements, ACH_XP, type Achievement, type AchievementRecord } from "./campaign/achievements.ts";
 import { getSkin, saveSkin } from "./ui/skin.ts";
 import { applyTheme, loadTheme, type Theme } from "./ui/theme.ts";
 import { useSession } from "./chain/session.tsx";
@@ -153,6 +153,7 @@ export function App() {
   }, []);
 
   // Menu music outside a match, the quiet bed during one; the ambient scene motion follows the Animations setting.
+  useEffect(() => { if (screen === "briefing") sound.voice("briefing", 400); }, [screen]);
   useEffect(() => { sound.setScene(screen === "battle" || screen === "duel" ? "play" : "menu"); }, [screen]);
   useEffect(() => { document.documentElement.dataset.anim = save.settings.anim === false ? "off" : "on"; }, [save.settings.anim]);
 
@@ -249,17 +250,30 @@ export function App() {
   /** Medals so far. A player from before medals existed starts with their battles counted. */
   const achRecord: AchievementRecord = save.achievements ?? achievementsOf(save.stats.battlesWon + save.stats.battlesLost > 0 ? seededAchievements(save.stats.battlesWon, save.stats.battlesLost) : freshAchievements());
   /** Fold one finished match in. Returns the medal to celebrate, and how many wait behind it. */
-  const medalFor = (mark: { victory: boolean; ranked: boolean; clean: boolean; turns: number }): { medal: Achievement | null; queued: number } => {
+  const medalFor = (mark: { victory: boolean; ranked: boolean; clean: boolean; turns: number }): { medal: Achievement | null; queued: number; earned: string[] } => {
     const { record, celebrated } = applyBattle(achRecord, mark);
     update((d) => ({ ...d, achievements: record }));
-    return { medal: celebrated, queued: record.pending.length };
+    return { medal: celebrated, queued: record.pending.length, earned: record.earned };
   };
   /** A finished duel counts as a match too; its medal is shown on the result sheet. */
   const duelMedal = (won: boolean): Achievement | null => {
     const { medal } = medalFor({ victory: won, ranked: false, clean: false, turns: 99 });
-    update((d) => ({ ...d, stats: { ...d.stats, battlesWon: d.stats.battlesWon + (won ? 1 : 0), battlesLost: d.stats.battlesLost + (won ? 0 : 1) } }));
+    // the duel's collectible folds its XP into the career here, where the duel's own result is recorded
+    update((d) => ({
+      ...d,
+      stats: { ...d.stats, battlesWon: d.stats.battlesWon + (won ? 1 : 0), battlesLost: d.stats.battlesLost + (won ? 0 : 1) },
+      ...(medal
+        ? {
+            career: { xp: (d.career?.xp ?? 0) + ACH_XP },
+            toasts: [...(d.toasts ?? []), { id: `xp-${Date.now()}`, title: `+${ACH_XP} XP`, text: `Collectible: ${medal.name}` }].slice(-3),
+          }
+        : {}),
+    }));
     return medal;
   };
+
+  /** A closed toast never comes back. */
+  const dismissToast = (id: string) => update((d) => ({ ...d, toasts: (d.toasts ?? []).filter((t) => t.id !== id) }));
 
   // ---------- challenge campaign ----------
   const startCampaign = () => {
@@ -370,17 +384,26 @@ export function App() {
     const xp = xpForBattle({ victory, stars, mode, final: !!ctx?.node && nodeById(ctx.node).final === true });
     const xpBefore = save.career?.xp ?? 0;
     // the first match earns its medal win or lose; the next ones follow, one celebration per battle
-    const { medal, queued } = medalFor({ victory, ranked: mode === "ranked", clean: !officersLost, turns: out.turns });
+    const { medal, queued, earned } = medalFor({ victory, ranked: mode === "ranked", clean: !officersLost, turns: out.turns });
+    // the collectible's XP lands with the battle's own, as its own line on the report
+    const xpLines: [string, number][] = medal ? [...xp.lines, [`Collectible: ${medal.name}`, ACH_XP]] : xp.lines;
+    const xpTotal = xp.total + (medal ? ACH_XP : 0);
+    // the battle's news slides down on the home screen: what the XP was and what the rank unlocked
+    const toasts: SaveToast[] = [
+      { id: `xp-${Date.now()}`, title: `+${xpTotal} XP`, text: xpLines.map(([k, v]) => `${k} +${v}`).join(" · ") },
+      ...newUnlocks(xpBefore, xpBefore + xpTotal).map((r) => ({ id: `un-${r.name}-${Date.now()}`, title: `Unlocked: ${r.name}`, text: r.text })),
+    ];
     update((d) => ({
       ...d,
-      career: { xp: (d.career?.xp ?? 0) + xp.total },
+      career: { xp: (d.career?.xp ?? 0) + xpTotal },
       stats: { ...d.stats, battlesWon: d.stats.battlesWon + (victory ? 1 : 0), battlesLost: d.stats.battlesLost + (victory ? 0 : 1) },
+      toasts: [...(d.toasts ?? []), ...toasts].slice(-3),
     }));
     setDebrief({
-      career: { before: xpBefore, after: xpBefore + xp.total, lines: xp.lines },
+      career: { before: xpBefore, after: xpBefore + xpTotal, lines: xpLines },
       place: PLACES[state.mission],
       log: out.log,
-      unlocked: newUnlocks(xpBefore, xpBefore + xp.total),
+      unlocked: newUnlocks(xpBefore, xpBefore + xpTotal),
       next: victory && nextIds.length ? nextIds.map((id) => nodeById(id).name).join(" or ") : undefined,
       victory,
       turns: out.turns,
@@ -392,6 +415,7 @@ export function App() {
       reason: out.reason,
       achievement: medal ?? undefined,
       queued,
+      collection: earned,
       skin,
     });
     if (ctx?.mode === "challenge" && ctx.node) {
@@ -510,11 +534,11 @@ export function App() {
 
       {screen === "login" && (
         <Login
-          onEnter={(guest, name, wallet) => {
+          onEnter={(guest, name, account) => {
             trackEvent("login_complete", { method: guest ? "guest" : "account" });
             update((d) => ({
               ...d,
-              profile: { ...d.profile, guest, name, signedIn: true, wallet },
+              profile: { ...d.profile, guest, name, signedIn: true, account },
             }));
             // guests go straight to deploy; accounts land on the home screen
             if (guest) startNormal("coastline");
@@ -536,7 +560,8 @@ export function App() {
           campaign={{ started: !!save.campaign, cleared: save.campaign?.done.length ?? 0, stars: Object.values(save.campaign?.stars ?? {}).reduce((a, b) => a + b, 0), next: save.campaign ? availableNodes(save.campaign.pos, save.campaign.done).map((id) => nodeById(id).name).join(" or ") : "" }}
           achievement={lastEarned(achRecord)}
           achievements={achRecord.earned.length}
-          skin={skin}
+          toasts={save.toasts ?? []}
+          onDismissToast={dismissToast}
           onRanked={() => setScreen("ranked-setup")}
           onProfile={() => setProfileOpen(true)}
           onSettings={() => setSettingsOpen(true)}
@@ -548,7 +573,7 @@ export function App() {
         />
       )}
 
-      {screen === "duel" && <Duel skin={skin} onResult={duelMedal} onExit={() => { if (window.location.hash.startsWith("#duel=")) history.replaceState(null, "", window.location.pathname); setScreen("home"); }} />}
+      {screen === "duel" && <Duel collection={achRecord.earned} onResult={duelMedal} onExit={() => { if (window.location.hash.startsWith("#duel=")) history.replaceState(null, "", window.location.pathname); setScreen("home"); }} />}
       {screen === "leaderboard" && <Leaderboard me={rating.player} onBack={() => setScreen("home")} />}
       {profileOpen && (
         <ProfilePanel

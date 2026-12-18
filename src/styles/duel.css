@@ -97,3 +97,15 @@
 @media (prefers-reduced-motion: reduce) { .duel-steps li.now i { animation: none; } }
 html[data-anim="off"] .duel-steps li.now i { animation: none; }
 .duel-modes button, .duel-missions button { min-height: 36px; }
+/* the lobby shows the supplied duel backdrop instead of the bare table */
+#battle-screen.table-battle.cmd.duel-screen.duel-screen.in-lobby { background: linear-gradient(180deg, #05060bd9, #05060bb3 32%, #05060bf2), url("/assets/ui/duel_lobby.webp") center / cover #05060b !important; }
+#battle-screen.table-battle.cmd.duel-screen.duel-screen.in-lobby .scene-wood, #battle-screen.table-battle.cmd.duel-screen.duel-screen.in-lobby .scene-vignette { display: none !important; }
+
+/* round 3: the backdrop reads as scenery, the how-to sits on its own plate, the exit stays on screen */
+#battle-screen.table-battle.cmd.duel-screen.duel-screen.in-lobby { background: linear-gradient(180deg, #05060bd0, #05060b99 30%, #05060bf2), url("/assets/ui/duel_lobby.webp") 50% 32% / cover #05060b !important; }
+.duel-lobby > .duel-how { padding: 10px 14px; border-radius: 12px; background: #0b0c12cc; border: 1px solid #d9ad5a44; }
+@media (max-width: 900px) {
+  #battle-screen.duel-screen .hud-right { position: absolute; top: 8px; right: 8px; z-index: 40; }
+  .duel-check { min-height: 40px; }
+}
+

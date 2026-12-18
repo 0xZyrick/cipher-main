@@ -3,6 +3,9 @@
 // totals and season wins, each one its own moment. At most one is celebrated per battle; the others wait their turn.
 export const ACH_SEASON = "S01";
 
+/** XP every collectible grants the moment it is earned, folded into the commander career. */
+export const ACH_XP = 150;
+
 export interface AchievementRecord {
   /** Ids earned, in the order they were earned. */
   earned: string[];
@@ -62,9 +65,12 @@ export const achievementsOf = (r?: Partial<AchievementRecord> | null): Achieveme
  * The record for a player who battled before achievements existed: their battles are counted, and everything
  * they already earned is on the profile from the start, without a celebration for each.
  */
+/** The collectibles that have their chip art. The rest stay locked until their art exists. */
+export const ACH_ART = new Set(["first_deployment", "first_victory"]);
+
 export function seededAchievements(won: number, lost: number): AchievementRecord {
   const r = { ...freshAchievements(), matches: won + lost, wins: won, bestStreak: 0, streak: 0 };
-  return { ...r, earned: earnedIds(r) };
+  return { ...r, earned: earnedIds(r).filter((id) => ACH_ART.has(id)) };
 }
 
 export interface BattleMark {
@@ -116,7 +122,8 @@ export function applyBattle(prev: AchievementRecord | undefined, m: BattleMark):
     if (m.ranked) r.rankedWins += 1;
   }
   const known = new Set([...r.earned, ...r.pending]);
-  const fresh = earnedIds(r).filter((id) => !known.has(id)).map((id) => achievementById(id)!);
+  // only collectibles with their chip art can be earned; the rest stay locked until their art exists
+  const fresh = earnedIds(r).filter((id) => !known.has(id)).map((id) => achievementById(id)!).filter((a) => ACH_ART.has(a.id));
   const queue = [...r.pending, ...fresh.map((a) => a.id)];
   const celebrated = queue.length ? achievementById(queue.shift()!) ?? null : null;
   return { record: { ...r, earned: [...r.earned, ...fresh.map((a) => a.id)], pending: queue }, fresh, celebrated };
@@ -128,6 +135,6 @@ export const lastEarned = (r: AchievementRecord): Achievement | null => {
   return null;
 };
 
-/** The artwork for a medal: one set for the army world, a matching one for the animal world. */
-export const achievementArt = (a: Achievement, skin: "army" | "animals"): string =>
-  skin === "animals" ? `/assets/ach/animal_${a.id}.webp` : `/assets/ach/${a.id}.webp`;
+/** The artwork for a collectible: one shared chip set for both worlds. */
+export const achievementArt = (a: Achievement, _skin?: "army" | "animals"): string =>
+  `/assets/ach/${a.id}.webp`;

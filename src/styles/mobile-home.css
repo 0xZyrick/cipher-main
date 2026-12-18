@@ -1,0 +1,54 @@
+/* Home on a phone held upright: one tidy full-width column that scrolls, nothing clipped.
+   Loaded last so it wins over the older home rules. Desktop and landscape are untouched. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .home.hm { height: 100dvh; }
+  .home.hm .scene-body {
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 14px;
+    height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    width: 100%; max-width: 520px; margin: 0 auto; box-sizing: border-box;
+    padding: max(12px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+  }
+  .home.hm .hm-head, .home.hm .hm-main, .home.hm .hm-boxes, .home.hm .toast-stack { width: 100%; max-width: none; box-sizing: border-box; flex: none; }
+
+  /* top: profile card, then one row of tools */
+  .home.hm .hm-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .home.hm .hm-me { width: 100%; box-sizing: border-box; }
+  .home.hm .hm-id { flex: 1; min-width: 0; }
+  .home.hm .hm-tools { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .home.hm .hm-tools .hm-ic { flex: 0 0 44px; width: 44px; height: 44px; }
+  .home.hm .hm-tools .hm-count { flex: 1 1 0; justify-content: center; height: 44px; padding: 0 8px; font-size: 15px; }
+
+  /* middle: Play, the other buttons in a tidy grid, then the campaign card */
+  .home.hm .hm-main { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 14px; }
+  .home.hm .hm-menu { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .home.hm .hm-menu button { min-height: 54px; padding: 8px 14px; font-size: 16px; }
+  .home.hm .hm-menu .hm-play { grid-column: 1 / -1; min-height: 72px; font-size: 26px; }
+  .home.hm .hm-menu .hm-wide { grid-column: 1 / -1; }
+  .home.hm .hm-side { width: 100%; align-self: stretch; overflow: visible; gap: 12px; }
+  .home.hm .hm-card { padding: 14px 16px; }
+
+  /* bottom: the community tile (the quick-match tile only repeats Play) */
+  .home.hm .hm-boxes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .home.hm .hm-box { min-height: 104px; padding: 14px 16px; }
+  .home.hm .hm-box:first-child { display: none; }
+}
+
+/* Home on a phone turned sideways: header on top, buttons left, campaign card right, all scrollable. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .home.hm { height: 100dvh; }
+  .home.hm .scene-body {
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px;
+    height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    box-sizing: border-box; padding: 8px max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left));
+  }
+  .home.hm .hm-head, .home.hm .hm-main, .home.hm .toast-stack { width: 100%; max-width: none; box-sizing: border-box; flex: none; }
+  .home.hm .hm-head { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+  .home.hm .hm-av { width: 44px; height: 44px; }
+  .home.hm .hm-main { display: flex; flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 12px; }
+  .home.hm .hm-menu { flex: 1 1 55%; width: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-self: flex-start; }
+  .home.hm .hm-menu button { min-height: 46px; padding: 6px 12px; font-size: 15px; }
+  .home.hm .hm-menu .hm-play { grid-column: 1 / -1; min-height: 58px; font-size: 22px; }
+  .home.hm .hm-menu .hm-wide { grid-column: 1 / -1; }
+  .home.hm .hm-side { flex: 1 1 45%; width: auto; align-self: flex-start; overflow: visible; }
+  .home.hm .hm-boxes { display: none; }
+}

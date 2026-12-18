@@ -14,8 +14,10 @@ import "./styles/hub.css";
 import "./styles/clash.css";
 import "./styles/v9.css";
 import "./styles/fix10.css";
+import "./styles/fix11.css";
 import "./styles/battle10.css";
 import "./styles/duel.css";
+import "./styles/mobile-home.css";
 
 document.addEventListener("contextmenu", (event) => event.preventDefault(), true);
 document.addEventListener("dragstart", (event) => {

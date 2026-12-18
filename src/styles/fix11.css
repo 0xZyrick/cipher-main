@@ -1,0 +1,188 @@
+/* fix11 — collectibles + home news toasts + the phone layouts.
+   A collectible is a gold medal moment on its own dark overlay, a small gold chip on the home screen, and a gold
+   rank grid on the profile. Collectibles without their chip art stay locked behind a mystery slot — no stand-in
+   art, no plain tiles. Battle news (XP, unlocks) slides down on the home screen and is closed with an x. The
+   phone layouts scroll inside the screen, like the settings sheet. Palette: charcoal, brass gold, enamel red. */
+
+/* ---------- the full-screen collectible moment ---------- */
+/* fixed + a top z, because the screens' own child rules (#battle-screen/.result-pop at 150) stack deep */
+.col-moment {
+  position: fixed !important; inset: 0; z-index: 200 !important;
+  display: grid; place-items: center;
+  padding: clamp(12px, 4vh, 40px);
+  background: radial-gradient(ellipse 120% 90% at 50% 38%, #2b1a0ae8 0%, #140c06f5 52%, #070302fb 100%);
+  animation: colFade .4s ease both;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+.col-frame {
+  position: relative;
+  display: grid; justify-items: center;
+  width: min(94vw, 440px);
+  max-height: calc(100dvh - 2 * clamp(12px, 4vh, 40px));
+  overflow-y: auto;
+  text-align: center;
+  padding: 4px 2px;
+}
+.col-kicker {
+  padding: 5px 14px; border-radius: 999px;
+  border: 1px solid #d9ad5a66; background: #1a1208cc;
+  color: #e8c877; font: 700 clamp(10px, 2.4cqw, 12px)/1 var(--ui);
+  letter-spacing: .3em; text-transform: uppercase;
+  box-shadow: 0 0 14px #0008, inset 0 0 8px #d9ad5a1a;
+}
+.col-stage {
+  position: relative;
+  width: clamp(168px, 32vh, 270px); aspect-ratio: 1;
+  margin-top: clamp(14px, 3.2vh, 26px);
+  display: grid; place-items: center;
+}
+.col-halo {
+  position: absolute; inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f0c8753d 0%, #cfa5521f 38%, transparent 66%);
+  animation: colHalo 2.6s ease-in-out infinite;
+}
+.col-rays {
+  position: absolute; inset: -30%;
+  background: conic-gradient(from 0deg,
+    #f0c8752e 0deg 14deg, transparent 14deg 45deg,
+    #f0c87520 45deg 55deg, transparent 55deg 90deg,
+    #f0c8752e 90deg 104deg, transparent 104deg 135deg,
+    #f0c87520 135deg 145deg, transparent 145deg 180deg,
+    #f0c8752e 180deg 194deg, transparent 194deg 225deg,
+    #f0c87520 225deg 235deg, transparent 235deg 270deg,
+    #f0c8752e 270deg 284deg, transparent 284deg 315deg,
+    #f0c87520 315deg 325deg, transparent 325deg 360deg);
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 62%);
+  mask-image: radial-gradient(circle, #000 18%, transparent 62%);
+  animation: colSpin 26s linear infinite;
+}
+.col-art { position: relative; display: grid; place-items: center; width: 100%; height: 100%; animation: colDrop .7s cubic-bezier(.2, 1.4, .4, 1) both .1s; }
+.col-art img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 14px 26px #000d) drop-shadow(0 0 26px #f0c87533); }
+.col-name {
+  margin: clamp(10px, 2.6vh, 18px) 0 0;
+  font: 700 clamp(22px, 5.6cqw, 34px)/1.05 var(--num);
+  letter-spacing: .1em; text-transform: uppercase;
+  color: #e8c877; text-shadow: 0 2px 6px #000c, 0 0 18px #f0c87526;
+}
+.col-line { margin: 7px 12px 0; font: 400 clamp(13px, 3.2cqw, 15.5px)/1.35 var(--ui); color: #d8c9a8; }
+.col-gain {
+  display: inline-flex; align-items: center; gap: 7px;
+  margin: clamp(10px, 2.2vh, 16px) 0 0; padding: 6px 14px;
+  border-radius: 999px; border: 1px solid #d9ad5a55;
+  background: linear-gradient(#241a0be8, #171006e8);
+  font: 700 clamp(14px, 3.6cqw, 17px)/1 var(--num); color: #ffd98a;
+  box-shadow: inset 0 0 10px #f0c87517, 0 4px 10px #0008;
+}
+.col-gain img { width: clamp(17px, 4cqw, 20px); height: auto; }
+.col-rank { margin: clamp(10px, 2.2vh, 16px) 0 0; font: 600 clamp(10.5px, 2.6cqw, 12px)/1.2 var(--ui); letter-spacing: .24em; text-transform: uppercase; color: #b9ab8c; }
+.col-rank b { font: 700 clamp(15px, 3.8cqw, 19px)/1 var(--num); color: #e8c877; letter-spacing: .06em; margin-left: 8px; }
+.col-queued { margin: 10px 0 0; font: 500 clamp(11.5px, 2.8cqw, 13px)/1.35 var(--ui); color: #b9ab8c; }
+.col-moment .brass, .col-moment button { margin-top: clamp(14px, 3vh, 22px); }
+@keyframes colFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes colDrop { from { opacity: 0; transform: scale(1.5) translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes colSpin { to { transform: rotate(360deg); } }
+@keyframes colHalo { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
+html[data-anim="off"] .col-moment, html[data-anim="off"] .col-art, html[data-anim="off"] .col-halo, html[data-anim="off"] .col-rays { animation: none; }
+@media (prefers-reduced-motion: reduce) { .col-moment, .col-art, .col-halo, .col-rays { animation: none; } }
+/* short screens: the whole moment stays inside the viewport */
+@media (max-height: 760px) {
+  .col-stage { width: clamp(140px, 26vh, 210px); }
+}
+
+/* ---------- home news toasts: slide down from the profile head, x sends them back up ---------- */
+.toast-stack { display: grid; gap: 8px; width: min(94vw, 560px); margin: 2px auto 0; position: relative; z-index: 40; }
+.toast {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid #d9ad5a55; background: linear-gradient(#1c1408f2, #120c05f2);
+  box-shadow: 0 10px 24px #000a, inset 0 0 0 1px #00000088;
+  text-align: left;
+  animation: toastIn .5s cubic-bezier(.2, 1.3, .4, 1) both;
+}
+.toast.out { animation: toastOut .28s ease both; }
+.toast-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.toast-copy b { font: 700 clamp(13px, 2vh, 15px)/1.2 var(--num); letter-spacing: .08em; text-transform: uppercase; color: #ffd98a; }
+.toast-copy span { font: 400 clamp(11px, 1.8vh, 12.5px)/1.35 var(--ui); color: #cdbd96; overflow-wrap: anywhere; }
+.toast-x {
+  flex: none; display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  border: 1px solid #d9ad5a44; background: #00000066;
+  color: #e8c877; font: 400 16px/1 var(--ui); cursor: pointer;
+}
+.toast-x:hover { background: #d9ad5a22; border-color: #d9ad5a; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-120%); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes toastOut { to { opacity: 0; transform: translateY(-130%); } }
+html[data-anim="off"] .toast { animation: none; }
+html[data-anim="off"] .toast.out { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } .toast.out { opacity: 0; } }
+
+/* ---------- the home display chip ---------- */
+.hm-medal { text-align: left; }
+.cc-chip { display: grid; grid-template-columns: clamp(46px, 6vh, 56px) 1fr; align-items: center; gap: 12px; width: 100%; }
+.cc-chip-art {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1;
+  border-radius: 14px; overflow: hidden;
+  background: radial-gradient(circle at 38% 30%, #2c2010, #120c05 78%);
+  box-shadow: inset 0 0 0 1px #d9ad5a3d, 0 0 12px #f0c87522;
+}
+.cc-chip-art img { width: 100%; height: 100%; object-fit: contain; }
+.cc-chip-copy { display: grid; gap: 3px; min-width: 0; }
+.cc-chip-name { font: 700 clamp(13px, 2vh, 16px)/1.15 var(--num); letter-spacing: .08em; text-transform: uppercase; color: #e8c877; }
+.cc-chip-sub { font: 400 clamp(10.5px, 1.7vh, 12.5px)/1.3 var(--ui); color: #cdbd96; }
+
+/* ---------- the profile rank grid: earned tiles carry their chip, locked ones wait behind a mystery slot ---------- */
+.prof-ach-note { margin: 4px 0 0; font: 400 clamp(11.5px, 1.8vh, 13px)/1.3 var(--ui); color: #b9ab8c; }
+.ach-tile { display: grid; gap: 4px; justify-items: center; padding: 12px 8px 10px; border-radius: 12px; border: 1px dashed #d9ad5a35; background: transparent; text-align: center; }
+.ach-tile.earned { background: linear-gradient(#241c10f2, #161008f2); border: 1px solid #8a6420; box-shadow: inset 0 0 0 3px #05060b, inset 0 0 0 4px #d9ad5a33; }
+.ach-tile.locked { opacity: .58; }
+.ach-tile-art { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 14px; overflow: hidden; background: transparent; border: 1px dashed #d9ad5a3d; box-shadow: none; }
+.ach-tile-art b { font: 700 24px/1 var(--num); color: #b9ab8c66; }
+.ach-tile-art > img { width: 100%; height: 100%; object-fit: contain; border-radius: 0; box-shadow: none; }
+.ach-tile.earned .ach-tile-art { background: radial-gradient(circle at 38% 30%, #2c2010, #120c05 78%); border: 0; box-shadow: inset 0 0 0 1px #d9ad5a3d, 0 0 14px #f0c87526; }
+.ach-tile-name { font: 700 11px/1.2 var(--num); letter-spacing: .1em; text-transform: uppercase; color: #e8c877; }
+.ach-tile.locked .ach-tile-name { color: #cdbd96; }
+.ach-tile-how { font: 400 10.5px/1.3 var(--ui); color: #cdbd96; }
+.ach-tile-state { margin-top: 2px; padding: 2px 6px; border-radius: 3px; border: 1px solid #8a6420; background: #1a1208; color: #ffd98a; font: 600 9px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; }
+.ach-tile.locked .ach-tile-state { border-color: #5a4a2c; background: transparent; color: #a99a7a; }
+@media (max-width: 700px) { .ach-tile-art { width: 52px; height: 52px; } }
+
+/* ---------- the end screens scroll inside their frame, like the settings sheet ---------- */
+.result-pop { overflow-y: auto; scrollbar-width: thin; }
+@media (max-width: 700px) {
+  .result-pop { padding: 14px 10px; gap: 10px; }
+  .result-pop h1 { font-size: clamp(30px, 9vw, 40px); }
+  .result-pop img { width: min(52vw, 220px); }
+  .result-pop .rp-banner { width: min(94vw, 460px); }
+  .report-card { width: min(94vw, 460px); padding: 14px 12px; font-size: 13px; }
+  .result-pop .rp-actions { width: min(94vw, 460px); }
+}
+
+/* ---------- the phone hub: one framed column that scrolls inside the screen ---------- */
+@media (max-width: 700px) {
+  .home.hm { height: 100dvh; }
+  .home.hm .scene-body {
+    display: grid; gap: 10px; align-content: start; justify-items: center;
+    overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+    padding: 12px 12px calc(18px + env(safe-area-inset-bottom));
+  }
+  .home.hm .hm-head, .home.hm .hm-main { width: min(94vw, 430px); }
+  .home.hm .toast-stack { width: min(94vw, 430px); }
+  .home.hm .hm-main { display: grid; gap: 10px; }
+  .home.hm .hm-menu { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .home.hm .hm-menu .hm-play { grid-column: 1 / -1; }
+  .home.hm .hm-side { width: 100%; overflow: visible; }
+  .home.hm .hm-boxes { display: none; }
+}
+
+/* ---------- the phone war room: shorter words, smaller furniture ---------- */
+@media (max-width: 700px) {
+  /* the enemy's line reads as a short strip, not a banner */
+  .foe-say { width: auto; max-width: min(94vw, 360px); font-size: 12.5px; line-height: 1.35; padding: 7px 12px; }
+  /* the referee's hint is one small line */
+  #battle-screen #hint { font: 400 11.5px/1.35 var(--ui); min-height: 15px; padding: 2px 6px; }
+  /* name plates keep their whole name */
+  .ptag-name { max-width: 150px; }
+  .deploy-prompt { font-size: 12px; }
+}

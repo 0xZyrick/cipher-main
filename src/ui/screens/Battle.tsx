@@ -62,20 +62,12 @@ const shieldText = (p: Piece) => (p.t === "flag" ? "HQ" : p.t === "bomb" ? "B" :
 
 /** Where the hover look at a card goes: beside its square where there is room, never off the screen. */
 function placeInspect(box: { x: number; y: number; w: number; h: number }): CSSProperties {
-  const w = Math.round(Math.max(84, Math.min(150, window.innerWidth * 0.13)));
+  const w = Math.round(Math.max(86, Math.min(118, window.innerHeight * 0.115)));
   const h = Math.round(w * 1.5) + 30; // the card and its name label underneath
-  const pad = 10;
-  const minX = 8, maxX = window.innerWidth - w - 8, minY = 56, maxY = window.innerHeight - h - 8;
-  const beside = [
-    { x: box.x + box.w + pad, y: box.y + box.h / 2 - h / 2 }, // right of the square
-    { x: box.x - w - pad, y: box.y + box.h / 2 - h / 2 }, // left
-    { x: box.x + box.w / 2 - w / 2, y: box.y - h - pad }, // above
-    { x: box.x + box.w / 2 - w / 2, y: box.y + box.h + pad }, // below
-  ];
-  const fits = (c: { x: number; y: number }) => c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY;
-  const room = beside.find(fits);
-  const pick = room ?? beside[window.innerWidth - (box.x + box.w) >= box.x ? 0 : 1];
-  return { left: Math.round(Math.min(maxX, Math.max(minX, pick.x))), top: Math.round(Math.min(maxY, Math.max(minY, pick.y))), width: w };
+  // docked in the strip under the board, tracking the hovered column: it never covers the tiles
+  const top = Math.max(window.innerHeight - h - 10, 56);
+  const x = Math.round(Math.min(window.innerWidth - w - 10, Math.max(10, box.x + box.w / 2 - w / 2)));
+  return { left: x, top: Math.round(top), width: w };
 }
 
 /** The jagged line across the middle of the table: contested ground. */
@@ -151,6 +143,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
   }, [say]);
   const endedRef = useRef(false);
 
+  useEffect(() => { if (s.phase === "deploy") sound.voice("briefing", 500); }, []);
   const meta = MISSIONS[s.mission];
 
   /** Change the staged board and keep a ref in step, so long animations always read the latest cards. */
@@ -307,7 +300,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
       try {
         await remote.start(s, setStatus);
       } catch (e) {
-        console.error("Could not start the onchain match", e);
+        console.error("Could not start the match", e);
         setHint(safeError(e));
         lockRef.current = false;
         return;
@@ -322,6 +315,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
     setSel(null);
     look(null, -1);
     sound.play("attack");
+    sound.voice("start", 500);
     if (foe) setSay(foe.open);
     setHint("");
     // Ranked: the match server draws the battleground, so the chip may now name another one
@@ -443,6 +437,13 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
       return;
     }
     const bomb = D.t === "bomb";
+    // Commander voice: your officer falls, or you take an enemy card (an officer loss outranks a capture)
+    const mineLost = (e.result === "a" && D.side === 1 ? D : e.result === "d" && A.side === 1 ? A : e.result === "both" ? (A.side === 1 ? A : D) : null);
+    const iWon = (e.result === "a" && A.side === 1) || (e.result === "d" && D.side === 1);
+    const clashVoice = () => {
+      if (mineLost && (mineLost.t === "marshal" || mineLost.t === "general")) sound.voice("officer");
+      else if (iWon) sound.voice("capture");
+    };
     const aSeen = isShown(A), dSeen = isShown(D);
     const tone = (p: Piece) => (p.side === 1 ? "mine" : "foe") as "mine" | "foe";
     const st = stageLayout();
@@ -495,6 +496,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
         gd.classList.add(e.result === "d" ? "win" : e.result === "a" ? "lose" : "draw");
         const cap = caption(st.capY, `${RANK_NAME[A.t]} attacks ${RANK_NAME[D.t]}: ${line}`);
         sound.play("attack");
+        clashVoice();
         await pause(1300);
         void cap.remove();
         await dimmer.out();
@@ -545,6 +547,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
       ga.classList.add(e.result === "a" ? "win" : e.result === "d" ? "lose" : "draw");
       gd.classList.add(e.result === "d" ? "win" : e.result === "a" ? "lose" : "draw");
       cap.set(line);
+      clashVoice();
       if (special) {
         sound.play("boomlow");
         setShake(true);
@@ -676,6 +679,7 @@ export function Battle({ config, onEnd, hud, remote, tutorial }: {
         endedRef.current = true;
         // The result is shown now. Starknet records it afterwards, while the result screen is already up.
         sound.play(s.over === "victory" ? "victory" : "defeat");
+        if (s.over === "victory") sound.voice("victory", 700);
         await wait(380);
         setOver(true);
         await wait(RESULT_BEAT); // every card turns face up, then a beat to read the final position

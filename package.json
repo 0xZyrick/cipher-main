@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types src/game/engine.test.ts && node --experimental-strip-types src/rating/elo.test.ts && node --experimental-strip-types src/errors.test.ts && node --experimental-strip-types src/chain/engine.test.ts && node --experimental-strip-types src/chain/duel.test.ts && node --experimental-strip-types src/campaign/achievements.test.ts"
+    "test": "node --experimental-strip-types src/game/engine.test.ts && node --experimental-strip-types src/rating/elo.test.ts && node --experimental-strip-types src/errors.test.ts && node --experimental-strip-types src/chain/engine.test.ts && node --experimental-strip-types src/chain/duel.test.ts && node --experimental-strip-types src/campaign/achievements.test.ts",
+    "build:jam": "vite build --mode jam"
   },
   "dependencies": {
     "@privy-io/react-auth": "^3.53.1",

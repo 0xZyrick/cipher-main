@@ -1,3 +1,5 @@
+declare const __JAM__: boolean;
+const JAM = typeof __JAM__ !== "undefined" && __JAM__;
 // Debrief: the victory banner and the defeat banner the moment the battle ends, then the report once Starknet
 // has confirmed the result. Stars: primary objective, "No Officers Lost" (D: officers survived), "Under 15 Turns" (D4).
 import { Replay } from "./Replay.tsx";
@@ -7,8 +9,7 @@ import { battleOutcome } from "../../game/engine.ts";
 import { sound } from "../../audio/sound.ts";
 import type { BattleState } from "../../game/types.ts";
 import { BannerArt, Brass, Flares } from "../components.tsx";
-import { careerFor, titleFor } from "../../campaign/career.ts";
-import { AchievementCard } from "../AchievementCard.tsx";
+import { CollectibleMoment } from "../Collectible.tsx";
 import type { Achievement } from "../../campaign/achievements.ts";
 
 /** Starknet recording the result while it is already on screen. */
@@ -38,6 +39,8 @@ export interface DebriefData {
   rating?: { before: number; after: number; delta: number; opponent: string; promoted: string | null };
   /** The medal this battle earned, shown in its own moment after the banner. */
   achievement?: Achievement;
+  /** The full collection so far, for the rank track on the medal moment. */
+  collection?: string[];
   /** Medals earned but still waiting for their moment. */
   queued?: number;
   /** Which world's artwork the medals use. */
@@ -121,7 +124,7 @@ export function Debrief({ data, mode, isFinal, chain, onRetry, onContinue, onRed
             </Brass>
             {hasLog && <Brass onClick={() => setReplay(true)}>Watch replay</Brass>}
           </div>
-          {saving && !impatient && <p className="rp-chain" role="status">Recording your result on Starknet. The report opens the moment it confirms.</p>}
+          {!JAM && saving && !impatient && <p className="rp-chain" role="status">Recording your result on Starknet. The report opens the moment it confirms.</p>}
           {saving && impatient && <button className="text-btn rp-skip" onClick={openReport}>Don't wait for the record</button>}
           {chain.state === "failed" && (
             <div className="rp-chain failed" role="alert">
@@ -133,8 +136,10 @@ export function Debrief({ data, mode, isFinal, chain, onRetry, onContinue, onRed
               </div>
             </div>
           )}
-          {data.achievement && medal && <AchievementCard a={data.achievement} skin={data.skin ?? "army"} queued={data.queued ?? 0} />}
         </div>
+      )}
+      {data.achievement && medal && (
+        <CollectibleMoment a={data.achievement} collection={data.collection ?? [data.achievement.id]} queued={data.queued ?? 0} onDone={() => setMedal(false)} />
       )}
       {report && <div className="report-card">
         <div className="copy">
@@ -157,12 +162,6 @@ export function Debrief({ data, mode, isFinal, chain, onRetry, onContinue, onRed
               <li key={label as string} className={ok ? "ok" : ""}>{ok ? "★" : "☆"} {label as string}</li>
             ))}
           </ul>
-          {data.achievement && (
-            <div className="ach-line">
-              <b>Achievement unlocked: {data.achievement.name}</b>
-              <span>{data.achievement.line}{data.queued ? ` · ${data.queued} more waiting on your profile` : ""}</span>
-            </div>
-          )}
           {!data.victory && mode === "challenge" && (
             <div className="intel"><b>Intel:</b> {data.intelNote}</div>
           )}
@@ -173,10 +172,8 @@ export function Debrief({ data, mode, isFinal, chain, onRetry, onContinue, onRed
           ))}
         </div>
       </div>}
-      {data.txUrl && <a className="tx-link" href={data.txUrl} target="_blank" rel="noreferrer">View on Starknet</a>}
-      {report && data.career && <CareerCard c={data.career} />}
+      {!JAM && data.txUrl && <a className="tx-link" href={data.txUrl} target="_blank" rel="noreferrer">View on Starknet</a>}
       {report && data.victory && data.next && <div className="next-pill"><span>Next step</span>{data.next}</div>}
-      {report && data.unlocked?.map((r) => <div className="unlock" key={r.name}><b>Unlocked: {r.name}</b><span>{r.text} Active from your next battle, except ranked.</span></div>)}
       {report && guest && onSignIn && (
         <div className="unlock">
           <b>{data.victory ? "Victory, Commander!" : data.captured >= 9 ? "So close, Commander!" : "Every commander starts somewhere."}</b>
@@ -205,32 +202,3 @@ export function Debrief({ data, mode, isFinal, chain, onRetry, onContinue, onRed
   );
 }
 
-/** XP earned, the bar filling, and a promotion moment when a level is crossed. */
-function CareerCard({ c }: { c: { before: number; after: number; lines: [string, number][] } }) {
-  const b = careerFor(c.before);
-  const a = careerFor(c.after);
-  const up = a.level > b.level;
-  const gain = c.after - c.before;
-  const [shown, setShown] = useState({ level: b.level, pct: b.pct, snap: true });
-  useEffect(() => {
-    const t: number[] = [];
-    const at = (ms: number, fn: () => void) => t.push(window.setTimeout(fn, ms));
-    if (up) {
-      at(1500, () => setShown({ level: b.level, pct: 1, snap: false }));
-      at(2500, () => { setShown({ level: a.level, pct: 0, snap: true }); sound.play("stamp"); });
-      at(2650, () => setShown({ level: a.level, pct: a.pct, snap: false }));
-    } else at(1500, () => setShown({ level: a.level, pct: a.pct, snap: false }));
-    return () => t.forEach((id) => window.clearTimeout(id));
-  }, []);
-  const promoted = up && shown.level === a.level;
-  return (
-    <aside className={`career-card${promoted ? " promoted" : ""}`} aria-label="Commander career">
-      <span className="cc-kicker">Commander career</span>
-      <b className="cc-gain"><img className="coin" src="/assets/ui/xp.webp" alt="" />+{gain} XP</b>
-      <ul className="cc-lines">{c.lines.map(([l, n]) => <li key={l}><span>{l}</span><b>+{n}</b></li>)}</ul>
-      <span className="cc-title">Level {shown.level} · {titleFor(shown.level)}</span>
-      <span className="cc-bar"><i style={{ width: `${shown.pct * 100}%`, transition: shown.snap ? "none" : undefined }} /></span>
-      <span className="cc-next">{promoted ? `PROMOTED to ${a.title}` : `${a.need - a.into} XP to ${titleFor(a.level + 1)}`}</span>
-    </aside>
-  );
-}

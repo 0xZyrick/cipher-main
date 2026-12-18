@@ -5,7 +5,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { BannerArt, Brass, CardFace, Flares, LoadingStatus, Plate, Sheet } from "../components.tsx";
 import { ConfirmModal, IconBtn } from "../hud.tsx";
-import { AchievementCard } from "../AchievementCard.tsx";
+import { CollectibleMoment } from "../Collectible.tsx";
 import { useCardDrag } from "../drag.ts";
 import { cardImg } from "../skin.ts";
 import { useSession } from "../../chain/session.tsx";
@@ -53,11 +53,12 @@ function Stepper({ at }: { at: number }) {
   );
 }
 
-export function Duel({ onResult, onExit, skin }: {
+export function Duel({ onResult, onExit, collection }: {
   /** Called once when a duel ends, so the match counts towards achievements. Returns the medal to celebrate. */
   onResult?: (won: boolean) => Achievement | null;
   onExit: () => void;
-  skin: "army" | "animals";
+  /** The player's collectibles so far, for the rank track on the medal moment. */
+  collection?: string[];
 }) {
   const session = useSession();
   const [phase, setPhase] = useState<Phase>("lobby");
@@ -573,12 +574,14 @@ export function Duel({ onResult, onExit, skin }: {
           </div>
           <p className="rp-reason">{result.note}</p>
           {result.tx && <a className="tx-link" href={txLink(result.tx)} target="_blank" rel="noreferrer">View it on Starknet</a>}
-          {medal && <AchievementCard a={medal} skin={skin} />}
           <div className="rp-actions">
             <Brass kind="big" onClick={backToLobbyFromResult}>Back to the lobby</Brass>
             <Brass kind="alt" onClick={onExit}>Main menu</Brass>
           </div>
         </div>
+      )}
+      {phase === "done" && medal && (
+        <CollectibleMoment a={medal} collection={collection?.length ? collection : [medal.id]} onDone={() => setMedal(null)} />
       )}
       {resignAsk && (
         <ConfirmModal

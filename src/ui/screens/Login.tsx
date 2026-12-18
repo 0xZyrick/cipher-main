@@ -1,3 +1,5 @@
+declare const __JAM__: boolean;
+const JAM = typeof __JAM__ !== "undefined" && __JAM__;
 // Login: art hero on the left (emblem, wordmark, tips), sign-in panel on the right. Guests go straight to deploy;
 // sign-in opens the home screen. Both halves sit on the war-room art, never a flat colour.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -19,7 +21,7 @@ const MAIL = (
   </svg>
 );
 export function Login({ onEnter }: {
-  onEnter: (guest: boolean, name: string, wallet: string | null) => void;
+  onEnter: (guest: boolean, name: string, account: string | null) => void;
 }) {
   const s = useSession();
   const [toast, setToast] = useState<string | null>(null);
@@ -74,9 +76,9 @@ export function Login({ onEnter }: {
         <div className="lg-card">
           <img className="lg-mini" src="/assets/ui/logo_cipher.webp" alt="Cipher" draggable={false} />
           <h1><span>Welcome Back</span></h1>
-          <p className="lg-sub">Sign in to keep your rank and progress.</p>
-          <Method m="google" gold icon={G}>Continue with Google</Method>
-          <Method m="email" icon={MAIL}>Continue with Email</Method>
+          <p className="lg-sub">{JAM ? "Pick up a command and play." : "Sign in to keep your rank and progress."}</p>
+          {!JAM && <Method m="google" gold icon={G}>Continue with Google</Method>}
+          {!JAM && <Method m="email" icon={MAIL}>Continue with Email</Method>}
           {status && <div className="menu-note lg-status" role="status">{status}</div>}
           {s.status === "error" && (
             <>
@@ -85,15 +87,15 @@ export function Login({ onEnter }: {
             </>
           )}
           {notice && <div className="menu-note">{notice}</div>}
-          <div className="in-or"><span>OR</span></div>
+          {!JAM && <div className="in-or"><span>OR</span></div>}
           <button className="lg-btn guest" onClick={() => onEnter(true, "Guest", null)} disabled={s.status === "working" || s.status === "ready"}>
             <span className="lg-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4.200" /><path d="M3.800 21c.4-4.600 3.700-7.200 8.200-7.200s7.800 2.600 8.200 7.200z" /></svg></span>
             <span>Play as Guest</span>
           </button>
-          <small className="lg-fine">Guests can play, but ranked and saved progress need an account.</small>
+          {!JAM && <small className="lg-fine">Guests can play, but ranked and saved progress need an account.</small>}
         </div>
       </section>
-      {toast && <div className="wallet-toast">{toast}</div>}
+      {toast && <div className="login-toast">{toast}</div>}
     </TableScene>
   );
 }

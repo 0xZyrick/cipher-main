@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Cipher: Field Command",
+  "tagline": "auto",
+  "description": "Hidden-rank tactics: stage your cards, read your opponent's bluffs, capture the HQ. Play quick matches and a solo campaign against the AI, playable in the browser.",
+  "genre": "auto",
+  "kind": "game",
+  "build": {
+    "command": "npm run build:jam",
+    "output": "dist"
+  },
+  "controls": "auto",
+  "players": "auto"
+}

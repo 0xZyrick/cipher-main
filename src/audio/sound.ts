@@ -5,8 +5,8 @@ const SFX = {
   bomb: "/assets/sfx_bomb.mp3",
   explosion: "/assets/sfx_explosion.mp3",
   boomlow: "/assets/sfx_boom_low.mp3",
-  victory: "/assets/sfx_victory.mp3",
-  defeat: "/assets/sfx_defeat.mp3",
+  victory: "/assets/jingle_victory.mp3",
+  defeat: "/assets/jingle_defeat.mp3",
 } as const;
 export type SfxName = keyof typeof SFX | "stamp" | "pulse" | "rank" | "flip" | "unlock" | "warn" | "swoosh";
 
@@ -19,7 +19,22 @@ const MUSIC = {
 export type MusicScene = keyof typeof MUSIC;
 const FADE_MS = 1400;
 
-const VOLUME: Partial<Record<SfxName, number>> = { boomlow: 1, explosion: 0.85, attack: 0.8 };
+/** Commander voice lines. Short, quiet, one at a time. */
+const VOICE = {
+  start: "/assets/voice/v_start.mp3",
+  briefing: "/assets/voice/v_briefing.mp3",
+  capture: "/assets/voice/v_capture.mp3",
+  officer: "/assets/voice/v_officer.mp3",
+  victory: "/assets/voice/v_victory.mp3",
+} as const;
+export type VoiceName = keyof typeof VOICE;
+
+/** Distant gunfire for the menus only: rare, random, far apart. */
+const AMBIENT = ["/assets/amb/shot1.mp3", "/assets/amb/shot2.mp3", "/assets/amb/shot3.mp3"];
+const AMBIENT_MIN_MS = 25000;
+const AMBIENT_MAX_MS = 70000;
+
+const VOLUME: Partial<Record<SfxName, number>> = { boomlow: 0.8, explosion: 0.7, attack: 0.65, victory: 0.7, defeat: 0.7 };
 const isFile = (n: SfxName): n is keyof typeof SFX => n in SFX;
 
 class SoundManager {
@@ -30,6 +45,8 @@ class SoundManager {
   private tracks: Partial<Record<MusicScene, HTMLAudioElement>> = {};
   private fades: Partial<Record<MusicScene, number>> = {};
   private ctx: AudioContext | null = null;
+  private voiceEl: HTMLAudioElement | null = null;
+  private ambientTimer = 0;
 
   setSfx(on: boolean) {
     this.enabled = on;
@@ -48,11 +65,44 @@ class SoundManager {
     if (scene === this.scene && this.musicStarted) return;
     this.scene = scene;
     if (this.musicStarted && this.musicEnabled) this.fadeTo(scene, false);
+    this.scheduleAmbient();
+  }
+  /** One commander line at a time; a new line replaces an unfinished one. `delayMs` waits for a jingle to settle. */
+  voice(name: VoiceName, delayMs = 0) {
+    if (!this.enabled) return;
+    const go = () => {
+      try {
+        this.voiceEl?.pause();
+        const a = new Audio(VOICE[name]);
+        a.volume = 0.9;
+        this.voiceEl = a;
+        a.play().catch(() => {});
+      } catch {
+        /* audio blocked: stay silent */
+      }
+    };
+    if (delayMs > 0) window.setTimeout(go, delayMs);
+    else go();
+  }
+  /** Menu-only background gunfire: one far-off burst, a long silence, then another at a random moment. */
+  private scheduleAmbient() {
+    window.clearTimeout(this.ambientTimer);
+    if (this.scene !== "menu" || !this.musicStarted) return;
+    const wait = AMBIENT_MIN_MS + Math.random() * (AMBIENT_MAX_MS - AMBIENT_MIN_MS);
+    this.ambientTimer = window.setTimeout(() => {
+      if (this.scene === "menu" && this.enabled && !document.hidden) {
+        const a = new Audio(AMBIENT[Math.floor(Math.random() * AMBIENT.length)]);
+        a.volume = 0.6;
+        a.play().catch(() => {});
+      }
+      this.scheduleAmbient();
+    }, wait);
   }
   startMusic() {
     if (!this.musicEnabled || this.musicStarted) return;
     this.musicStarted = true;
     this.fadeTo(this.scene, true);
+    this.scheduleAmbient();
   }
   private track(scene: MusicScene): HTMLAudioElement {
     let t = this.tracks[scene];

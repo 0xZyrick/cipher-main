@@ -1,5 +1,7 @@
+declare const __JAM__: boolean;
+const JAM = typeof __JAM__ !== "undefined" && __JAM__;
 const GENERAL_ERROR = "We couldn't complete that action. Please try again.";
-/** Anything about sessions, wallets, the network or the game service reads as a normal loading moment, not a fault. */
+/** Anything about sessions, the network or the game service reads as a normal loading moment, not a fault. */
 const LOADING = "Loading gameplay… this is taking a little longer than usual. Please try again in a moment.";
 const SIGN_IN = "Your sign-in has expired. Please sign in again to continue.";
 
@@ -20,7 +22,7 @@ export function humanError(error: unknown): string {
   if (/outside the session|no active session|session expired|session call limit/.test(lower)) {
     return LOADING;
   }
-  if (/no account|call createaccount/.test(lower)) {
+  if (!JAM && /no account|call createaccount/.test(lower)) {
     return "Please sign in again to continue.";
   }
   if (/matchstarted|start_match went through/.test(lower)) {
@@ -32,16 +34,16 @@ export function humanError(error: unknown): string {
   if (/\b401\b|\b403\b|unauthorized|forbidden|invalid token|token expired/.test(lower)) {
     return SIGN_IN;
   }
-  if (/contract not found|class hash not found/.test(lower)) {
+  if (!JAM && /contract not found|class hash not found/.test(lower)) {
     return LOADING;
   }
-  if (/revert|transaction rejected|execution failed/.test(lower)) {
+  if (!JAM && /revert|transaction rejected|execution failed/.test(lower)) {
     return LOADING;
   }
   if (/match server answered [45]\d\d|internal server error|service unavailable/.test(lower)) {
     return LOADING;
   }
-  if (/could not create the wallet|privy returned|embedded wallets|stable signature/.test(lower)) {
+  if (!JAM && /could not create the wallet|privy returned|embedded wallets|stable signature/.test(lower)) {
     return LOADING;
   }
   if (/user rejected|user cancelled|user canceled|request was rejected|action_rejected/.test(lower)) {
@@ -93,7 +95,7 @@ export function safeError(error: unknown): string {
   if (/commitment does not add up|does not match its commitment|do not play this match|do not trust this match/.test(lower)) {
     return humanError(error);
   }
-  if (/signed out|no session|wallet|privy|createaccount|no account/.test(lower)) return "Please sign in again to continue.";
+  if (!JAM && /signed out|no session|wallet|privy|createaccount|no account/.test(lower)) return "Please sign in again to continue.";
   if (/signature|unauthori[s]ed|forbidden|\b401\b|\b403\b|token/.test(lower)) return SIGN_IN;
   if (/failed to fetch|networkerror|load failed|timed? out|timeout|answered [45]\d\d|relay answered/.test(lower)) {
     return "The game service is not answering right now. Check your connection and try again in a moment.";

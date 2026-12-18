@@ -135,7 +135,8 @@
 .ach-tile.earned { background: linear-gradient(#1e2620f2, #161e19f2); border-color: #3a6a4a; box-shadow: inset 0 0 0 3px #05060b, inset 0 0 0 4px #2e8f4e44; }
 .ach-tile.locked { opacity: .62; filter: saturate(.5) brightness(.72); }
 .ach-tile-art { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse, #2e8f4e, #0b1a10 75%); box-shadow: 0 0 14px #2e8f4e55; }
-.ach-tile-art > img, .ach-tile-art .ach-medal { width: 100%; height: 100%; object-fit: contain; border-radius: 0; box-shadow: none; }
+.ach-tile-art > img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
+.ach-tile-art .ach-medal { width: 100%; height: 100%; object-fit: contain; border-radius: 0; box-shadow: none; }
 .ach-tile-name { font: 700 11px/1.2 var(--num); letter-spacing: .1em; text-transform: uppercase; color: #e8c877; }
 .ach-tile.locked .ach-tile-name { color: #cdbd96; }
 .ach-tile-how { font: 400 10.5px/1.3 var(--ui); color: #cdbd96; }
@@ -326,3 +327,87 @@ html[data-anim="off"] .result-pop .rp-banner, html[data-anim="off"] .ach-card, h
 /* touch targets: the segmented choices and the duel pickers stay above finger size */
 .set-opts > button, .set-opts button { min-height: 32px; }
 @media (pointer: coarse) { .set-opts > button, .set-opts button, .duel-modes button, .duel-missions button, .hm-gold { min-height: 40px; } }
+
+/* ================= fit screen (round 2): everything inside one viewport ================= */
+/* Home: rows shrink with the viewport height; the side column never pushes past the fold */
+.home.hm .scene-body { height: 100dvh; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; gap: clamp(8px, 1.4vh, 16px); padding: clamp(8px, 1.5vh, 14px) clamp(14px, 2vw, 20px) clamp(8px, 1.5vh, 16px); overflow: hidden; }
+.hm-main { min-height: 0; gap: clamp(10px, 1.4vw, 16px); }
+.hm-menu { gap: clamp(5px, 1.1vh, 8px); width: clamp(210px, 19vw, 250px); }
+.hm-menu button { min-height: clamp(40px, 5.6vh, 52px); padding: 6px 14px; gap: 10px; font-size: clamp(15px, 2vh, 17px); }
+.hm-menu button svg { width: clamp(20px, 3vh, 26px); height: clamp(20px, 3vh, 26px); }
+.hm-menu .hm-play svg { width: clamp(24px, 3.8vh, 34px); height: clamp(24px, 3.8vh, 34px); }
+.hm-menu .hm-play { min-height: clamp(54px, 7.6vh, 72px); font-size: clamp(21px, 3vh, 28px); }
+.hm-side { width: min(300px, 25vw); gap: clamp(6px, 1.2vh, 12px); min-height: 0; align-content: center; overflow: hidden auto; scrollbar-width: thin; }
+.hm-card { min-height: 0; padding: clamp(8px, 1.5vh, 16px); }
+.hm-card h3 { font-size: clamp(16px, 2.3vh, 21px); }
+.hm-card p { font-size: clamp(12px, 1.7vh, 14px); }
+.hm-medal > .hm-k { padding: clamp(6px, 1.2vh, 10px) 12px clamp(5px, 1vh, 8px); }
+.hm-av { width: clamp(38px, 6vh, 54px); height: clamp(38px, 6vh, 54px); }
+.hm-ic { width: clamp(36px, 5.4vh, 44px); height: clamp(36px, 5.4vh, 44px); }
+.hm-count { height: clamp(34px, 5.4vh, 44px); padding: 0 clamp(8px, 1.2vw, 14px); font-size: clamp(13px, 1.8vh, 15px); }
+.hm-boxes { gap: clamp(8px, 1.2vh, 14px); }
+.hm-box { min-height: clamp(88px, 15.5vh, 150px); padding: clamp(10px, 1.6vh, 16px); }
+.hm-box h3 { font-size: clamp(16px, 2.5vh, 22px); }
+.hm-box p { font-size: clamp(12px, 1.7vh, 14px); }
+.hm-gold { padding: clamp(6px, 1.2vh, 9px) clamp(12px, 1.6vw, 18px); font-size: clamp(12px, 1.7vh, 14px); }
+.rank-strip.mini { --rs: clamp(44px, 11vh, 84px); padding-top: clamp(8px, 1.6vh, 14px); }
+.rank-strip.mini .rs-slot.near { filter: blur(.7px) brightness(.85) saturate(.9); }
+.rank-strip.mini .rs-slot.far { filter: blur(1.9px) brightness(.62) saturate(.7); }
+/* the latest-medal card stays inside the column: no line of text, smaller art */
+.hm-medal .ach-card.small h3.ach-name { font-size: clamp(13px, 2vh, 17px); margin-top: 6px; }
+.hm-medal .ach-card.small p.ach-line { display: none; }
+.hm-medal .ach-card.small .ach-art { width: clamp(46px, 7.5vh, 72px); min-width: 0; max-width: none; padding: 5%; margin-top: 8px; }
+.hm-medal .ach-card.small .ach-art .ach-medal b { font-size: 54cqw; }
+.hm-medal .ach-card.small .ach-badge { margin-top: 6px; }
+.hm-medal .ach-card.small .ach-foot { margin-top: 8px; padding: 7px 12px; font-size: clamp(10px, 1.6vh, 12px); }
+
+/* the real artwork is a wide scene: a band across the card, not the square medal tile */
+.ach-card .ach-art:has(.ach-pic) { width: 82%; max-width: none; min-width: 0; aspect-ratio: 16 / 7; margin-top: clamp(8px, 2.4cqw, 14px); padding: 0; border-radius: clamp(10px, 3cqw, 16px); overflow: hidden; background: #0b1a10; box-shadow: 0 6px 14px #000a, inset 0 0 0 1px #3a4a3c; }
+.ach-card .ach-art:has(.ach-pic) .ach-pic { width: 100%; height: 100%; border-radius: 0; }
+.ach-card .ach-card .ach-art:has(.ach-pic) .ach-pic img, .ach-card .ach-art:has(.ach-pic) .ach-pic img { width: 100%; height: 100%; object-fit: contain; }
+
+/* the report fits the screen: compact slips, actions always reachable, nothing cut at the fold */
+#debrief-screen { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: clamp(6px, 1.1vh, 10px); height: 100dvh; padding: 10px 16px; box-sizing: border-box; overflow-y: auto; }
+#debrief-screen > .report-card { width: min(94vw, 500px); padding: clamp(10px, 1.8vh, 16px) clamp(14px, 2vw, 20px); }
+.report-card .headline { font-size: clamp(20px, 3.6vh, 28px); }
+.report-card .stat-lines, .report-card .rating-line, .report-card .tasks, .report-card .intel { font-size: clamp(13px, 2vh, 16px); line-height: 1.45; margin-top: 6px; }
+.report-card .star-row { margin-top: 8px; }
+.report-card .star-row img { width: clamp(30px, 5vh, 42px); }
+.report-card .ach-line { margin-top: 8px; padding: 7px 12px; border: 1px solid #2e6e3e; border-radius: 10px; background: #101b12; text-align: left; }
+.report-card .ach-line b, .report-card .ach-line span { display: block; }
+.report-card .ach-line b { color: #ffd98a; font-size: clamp(12px, 1.9vh, 14px); }
+.report-card .ach-line span { margin-top: 2px; color: #cdbd96; font-size: clamp(11px, 1.7vh, 13px); }
+#debrief-screen > .tx-link { margin: 0; }
+.unlock { margin: 0; max-width: min(94vw, 500px); padding: clamp(6px, 1.2vh, 10px) 14px; animation-delay: .35s; }
+.unlock b { font-size: clamp(12px, 1.9vh, 14px); }
+.unlock span { font-size: clamp(11px, 1.7vh, 13px); }
+.unlock .brass { margin-top: 6px; }
+.debrief-actions { margin-top: clamp(2px, .6vh, 8px); }
+
+/* ================= round 3: review fixes ================= */
+.sheet-x { background: #0b0c12f0; box-shadow: 0 2px 10px #000a; }
+@media (max-width: 640px) {
+  /* the last home card gets breathing room at the fold */
+  .home.hm .scene-body { padding-bottom: 26px; }
+  /* the floating close button needs clearance and stays legible over scrolled rows */
+  .cmd-sheet:has(.set-groups).cmd-sheet { padding-top: 44px; }
+  .set-act { padding: 10px 12px; }
+  .set-act b, .set-tg .set-txt b { white-space: normal; }
+}
+
+/* ================= round 4: result-moment polish from the screenshots ================= */
+/* the new crest art carries its emblem at the centre, so the word moves under the art */
+.result-pop .rp-banner h1 { position: static; translate: none; margin-top: 10px; text-shadow: 0 3px 16px #000, 0 0 22px #e8a93a66; }
+.result-pop .rp-banner.lose h1 { text-shadow: 0 3px 12px #000; }
+.result-pop .rp-actions .brass { min-height: 44px; }
+.result-pop .ach-card { padding-bottom: 3px; }
+@media (max-height: 760px) {
+  .result-pop { gap: 8px; }
+  .result-pop .rp-banner { width: min(74vw, 400px); }
+  .result-pop .ach-card .ach-art:has(.ach-pic) { width: 62%; aspect-ratio: 16 / 5; }
+  .result-pop .ach-card h3.ach-name { margin-top: 6px; }
+}
+/* thumb-sized secondary buttons on phones, a touch less art on the short-screen result */
+@media (max-width: 640px) { .brass.alt { min-height: 36px; } }
+@media (max-height: 760px) { .result-pop .ach-card .ach-art:has(.ach-pic) { width: 58%; aspect-ratio: 16 / 5; } }
+

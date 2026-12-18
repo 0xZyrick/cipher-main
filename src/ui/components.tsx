@@ -1,3 +1,5 @@
+declare const __JAM__: boolean;
+const JAM = typeof __JAM__ !== "undefined" && __JAM__;
 import { cardImg } from "./skin.ts";
 // Shared UI atoms: 9-slice brass buttons, metal plates, paper sheets, cards.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react";
@@ -206,6 +208,7 @@ export function Boom({ onDone, frameMs = 85, size = 2, delay = 0 }: { onDone: ()
 
 /** Small branding line, sits low on any dark background. */
 export function PoweredBy({ className }: { className?: string }) {
+  if (JAM) return null;
   return (
     <div className={`powered${className ? " " + className : ""}`}>
       <span>Powered by</span>

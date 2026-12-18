@@ -36,7 +36,7 @@
 /* ---------- the hover look at a card: beside its square, inside the screen, with its name under it ---------- */
 #battle-screen.table-battle.cmd .inspect.on {
   display: grid; position: fixed; right: auto; bottom: auto; top: auto; height: auto; width: auto;
-  z-index: 25; pointer-events: none; justify-items: center; gap: 4px; opacity: 1;
+  transform: none; translate: none; z-index: 25; pointer-events: none; justify-items: center; gap: 4px; opacity: 1;
 }
 #battle-screen .inspect.on span { max-width: 100%; padding: 3px 9px; border: 1px solid #d9ad5a55; border-radius: 999px; background: #0b0c12e6; white-space: nowrap; font: 700 11px/1.2 var(--ui); letter-spacing: .18em; text-transform: uppercase; color: #ffe2a0; }
 #battle-screen .inspect.on i { width: 100%; aspect-ratio: 2 / 3; }
@@ -82,3 +82,6 @@
   #table-fx .fx-ring, #table-fx .fx-cross, #battle-screen #board .c.casting, #battle-screen .hud-top .obj-chip span.urgent { animation: none; }
 }
 html[data-anim="off"] #table-fx .fx-ring, html[data-anim="off"] #table-fx .fx-cross, html[data-anim="off"] #battle-screen #board .c.casting { animation: none; }
+/* the bottom plates keep a little air at tall-enough screens */
+@media (min-width: 901px) and (min-height: 700px) { #battle-screen.table-battle.cmd { padding-bottom: 12px; } }
+

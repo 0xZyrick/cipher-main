@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { Brass } from "./components.tsx";
 import { Modal } from "./hud.tsx";
 import { RankStrip } from "./RankStrip.tsx";
-import { AchievementTile } from "./AchievementCard.tsx";
+import { AchievementTile } from "./Collectible.tsx";
 import { ACHIEVEMENTS, achievementsOf } from "../campaign/achievements.ts";
 import { CURRENT_SEASON } from "../rating/elo.ts";
 import { fetchProfile, type MatchRecord, type PlayerRating } from "../rating/store.ts";
 
-export function ProfilePanel({ player, portrait, name, record, career, achievements, skin, guest, onSignIn, onClose }: {
+export function ProfilePanel({ player, portrait, name, record, career, achievements, guest, onSignIn, onClose }: {
   /** The on-chain rating. Null for a guest, who has none. */
   player: PlayerRating | null;
   portrait: string;
@@ -66,11 +66,12 @@ export function ProfilePanel({ player, portrait, name, record, career, achieveme
           ))}
         </ul>
       )}
-      <section className="prof-ach" aria-label="Achievements">
-        <h3>Achievements <span>{earned.length} / {ACHIEVEMENTS.length}</span></h3>
+      <section className="prof-ach" aria-label="Collectible rank">
+        <h3>Collection <span>{earned.length} / {ACHIEVEMENTS.length}</span></h3>
+        <p className="prof-ach-note">Every collectible grants +150 XP toward your rank.</p>
         {achievements.pending.length > 0 && <p className="prof-queue">{achievements.pending.length} more {achievements.pending.length === 1 ? "earns" : "earn"} a moment after your next {achievements.pending.length === 1 ? "battle" : "battles"}.</p>}
         <ul className="ach-grid">
-          {ACHIEVEMENTS.map((a) => <AchievementTile key={a.id} a={a} earned={earned.includes(a.id)} skin={skin} />)}
+          {ACHIEVEMENTS.map((a) => <AchievementTile key={a.id} a={a} earned={earned.includes(a.id)} />)}
         </ul>
       </section>
       {guest && onSignIn && (
